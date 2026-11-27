@@ -10,15 +10,19 @@ Rules: "sold out"/"khatam"/"nahi hai" -> stock set 0. "N aaye"/"N new" -> stock 
 
 export function changesFromRules(text) {
   const changes = [], unclear = [];
+  let last = null; // "new recliners arrived, 24,000 rupees": the price clause refers to the previous product
   for (const c of parseOwnerUpdate(text)) {
     const m = matchProduct(store.products, { phrase: c.clause, raw: c.clause });
-    const p = m.status === 'match' ? m.product : m.status === 'ambiguous' ? null : null;
+    let p = m.status === 'match' ? m.product : null;
+    if (p) last = p;
+    else if (last && (c.amount != null || c.stock != null || c.soldOut)) p = last;
     if (!p) { unclear.push(c.clause); continue; }
     let used = false;
     if (c.soldOut) { changes.push({ productId: p.id, field: 'stock', value: 0, mode: 'set' }); used = true; }
     if (c.amount != null) { changes.push({ productId: p.id, field: 'price', value: c.amount, mode: 'set' }); used = true; }
     if (!used && c.stock != null) { changes.push({ productId: p.id, field: 'stock', value: c.stock, mode: 'set' }); used = true; }
-    if (!used) unclear.push(c.clause);
+    // A clause that only names a product (e.g. "naye recliners aaye hain") is context for the next clause, not an error.
+    if (!used && m.status !== 'match') unclear.push(c.clause);
   }
   return { changes, unclear };
 }

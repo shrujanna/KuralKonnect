@@ -146,3 +146,17 @@ test('silence: 6s prompt then 15s end, call logged as dropped', async () => {
   assert.equal(s.call.status, 'dropped');
   assert.ok(store.needsYou.some((n) => n.type === 'dropped'));
 });
+
+test('owner voice update: example from the brief', async () => {
+  const { store } = newCall('en-IN');
+  const { changesFromRules, buildPending, confirmChange } = await import('../src/agent/ownerUpdate.js');
+  const raw = changesFromRules('Grey sofa sold out, naye recliners aaye hain, 24,000 rupaye');
+  const pending = buildPending({ transcript: 'x', lang: null, raw });
+  assert.deepEqual(pending.items.map((i) => [i.productId, i.field, i.from, i.to]),
+    [['sofa-grey-3', 'stock', 2, 0], ['recliner-brown', 'price', 19500, 24000]]);
+  assert.equal(pending.unclear.length, 0);
+  assert.equal(store.product('sofa-grey-3').stock, 2); // nothing saved before Confirm
+  confirmChange(pending.id);
+  assert.equal(store.product('sofa-grey-3').stock, 0);
+  assert.equal(store.product('recliner-brown').price, 24000);
+});

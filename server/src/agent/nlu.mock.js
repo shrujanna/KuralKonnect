@@ -120,7 +120,8 @@ export function parseUtterance(text, ctx = {}) {
 
 /** Owner voice update, e.g. "Grey sofa sold out, naye recliners aaye hain, 24,000 rupaye". */
 export function parseOwnerUpdate(text) {
-  const clauses = String(text).split(/[,;।.]|\band\b|\baur\b|\bphir\b/i).map((s) => s.trim()).filter(Boolean);
+  // Protect thousands separators (24,000) before splitting on commas.
+  const clauses = String(text).replace(/(\d),(?=\d{3}\b)/g, '$1').split(/[,;।]|\.(?!\d)|\band\b|\baur\b|\bphir\b/i).map((s) => s.trim()).filter(Boolean);
   const out = [];
   for (const c of clauses) {
     const lower = c.toLowerCase();

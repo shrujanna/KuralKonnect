@@ -1,6 +1,6 @@
 # KuralKonnect: Progress
 
-Last updated: 2026-11-27 (update 2). Status: **backend + web UI written, production build passes; browser verification in progress.** Work is on branch `impl`.
+Last updated: 2026-11-27 (update 3). Status: **feature-complete in mock mode; 20 tests pass; verified end to end over the real HTTP/WebSocket API. NOT yet verified: a real browser (Chrome extension was not connected), real microphone, real Sarvam / Gemini / Groq calls.** Work is on branch `impl`.
 
 Legend: `[ ]` todo, `[~]` in progress, `[x]` done.
 
@@ -46,7 +46,7 @@ Legend: `[ ]` todo, `[~]` in progress, `[x]` done.
 - [x] Flows: greeting, lookup, alternatives, follow-ups, booking and read-back, handoff, close
 - [x] Error paths: noise (x2), silence (6s/15s), misheard, ambiguity, never confirming payment/discount
 - [x] Scripted conversation tests passing
-- [ ] Fact-checker utility
+- [~] Fact-checker: replies are built from inventory templates and summaries are number-checked; a standalone checker over all conversations is not written yet
 
 ## Phase 3: Real providers
 - [x] Verify Sarvam docs: STT/TTS endpoints, formats, language codes, confidence
@@ -54,7 +54,7 @@ Legend: `[ ]` todo, `[~]` in progress, `[x]` done.
 - [x] Bulbul TTS adapter
 - [x] Gemini NLU adapter
 - [x] Groq NLU adapter + fallback wrapper
-- [ ] Latency and accuracy script run on sample audio
+- [~] Latency and accuracy script written (`server/scripts/pipeline.mjs`); needs to be run with real keys and sample audio
 
 ## Phase 4: Caller experience
 - [x] WebSocket hub
@@ -94,9 +94,9 @@ Legend: `[ ]` todo, `[~]` in progress, `[x]` done.
 ## Phase 9: Hardening and demo
 - [ ] Multi-language scripted call suite (Hinglish, Kanglish, Tanglish, Bengali, others)
 - [ ] Zero-wrong-facts check across all suites
-- [ ] Provider failure demos (STT/LLM/TTS)
+- [~] Provider failure handling implemented (retry, Gemini > Groq > rules, TTS falls back to browser voice); not demoed with real keys
 - [ ] Latency pass
-- [ ] README with demo script and setup
+- [x] README with demo script and setup
 - [ ] Native-speaker template review
 
 ## Per-language status
@@ -118,3 +118,4 @@ Legend: `[ ]` todo, `[~]` in progress, `[x]` done.
 - 2026-11-27: Requirements gathered. Wrote `design.md`, `implementation.md`, `progress.md`.
 - 2026-11-27 (update 1): Scaffolded workspaces; wrote the whole server (seed data, matcher, inventory, templates for 11 languages, number words, call state machine, NLU contract, LLM chain Gemini > Groq > rules, Sarvam STT/TTS adapters, summaries with fact check, owner-update parser, demand report, WebSocket hub, REST API). 19 tests pass in mock mode, including full booking, misheard-detail, handoff, noise, silence and language-switch scenarios. Verified live over WebSocket: the Hinglish sofa example returns the right price, stock, slot and a product card. **Not yet verified:** real Sarvam / Gemini calls (no keys in this environment), template quality outside Hindi/English. 
 - 2026-11-27 (update 2): Wrote the React app: setup form, caller screen (call button, timer, live transcript with per-sentence language badges, product / read-back / order cards, WhatsApp preview, noise toggle, type-instead box, VAD mic capture, Sarvam audio playback with browser-voice fallback), owner dashboard (live call log, Needs you, orders with approve/reject, inventory, hold-to-speak mic with diff card + Confirm, summary-language selector, unmet-demand panel). `vite build` passes. **Not yet verified:** UI behaviour in a real browser, real microphone, real Sarvam / Gemini calls. **Next:** drive both screens in Chrome, fix what breaks, then audio smoke script and README.
+- 2026-11-27 (update 3): Ran the whole flow against the real server over HTTP + WebSocket (call, booking, approval, follow-up message, owner voice-text update, Confirm, Hindi owner summary, demand panel data, owner live events). Found and fixed: owner update split "24,000" at the comma and lost the product for the price clause. Added a regression test (20 pass). Wrote README with run steps and demo script and `server/scripts/pipeline.mjs`. **Could not verify in Chrome** (extension not connected), so the React screens have only been built, not clicked through. **Known gaps:** template wording for non-Hindi/English languages is machine-drafted and needs native review; numbers are spoken as words only in Hindi/English (others rely on Bulbul preprocessing); no real-audio accuracy numbers yet; stale-stock call summaries are frozen at call end.
