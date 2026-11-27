@@ -1,6 +1,6 @@
 # KuralKonnect: Progress
 
-Last updated: 2026-11-27. Status: **planning complete, no code written yet.**
+Last updated: 2026-11-27 (update 1). Status: **backend done and tested in mock mode (19 passing tests); web UI in progress.** Work is on branch `impl`.
 
 Legend: `[ ]` todo, `[~]` in progress, `[x]` done.
 
@@ -11,6 +11,11 @@ Legend: `[ ]` todo, `[~]` in progress, `[x]` done.
 - [x] Unmet-demand report included
 - [x] Audio capture: per-utterance chunks with VAD (default I chose; shout if you want streaming)
 
+## Findings from Sarvam / Wispr docs (checked 2026-11-27)
+- Sarvam STT: `POST /speech-to-text`, models `saaras:v4` (default) / `v3`, `language_code=unknown` auto-detects, WebM accepted directly, max 30 s. No per-utterance ASR confidence: only `language_probability`. We use that plus an empty/very-short-transcript rule as the confidence proxy.
+- Sarvam TTS: `POST /text-to-speech`, `bulbul:v3` (speaker `shubh` default) or `bulbul:v4-flash`, `enable_preprocessing` reads numbers aloud (used for languages without our number-word tables).
+- **Wispr Flow's public API is speech-to-text (REST/WebSocket), not a summariser.** Summaries therefore use the LLM (Gemini/Groq) behind `SummaryProvider`, with a fact check: any number in LLM output must exist in the structured facts, else a template is used.
+
 ## Open questions
 - [ ] **Stock rule:** reserve stock when the order is created (my default), or only when the owner approves?
 - [ ] **Wispr Flow:** is there an API access for you, or should we use the LLM for summaries from the start?
@@ -19,40 +24,40 @@ Legend: `[ ]` todo, `[~]` in progress, `[x]` done.
 - [ ] **Demo hardware:** is the demo on a laptop plus a phone browser (needs HTTPS for mic access on the phone), or laptop-only?
 
 ## Phase 0: Scaffold
-- [ ] npm workspaces (server, web)
+- [x] npm workspaces (server, web)
 - [ ] Vite React app boots
-- [ ] Express + ws server boots
-- [ ] `.env.example`, config loader, `.gitignore`
+- [x] Express + ws server boots
+- [x] `.env.example`, config loader, `.gitignore`
 - [ ] `npm run dev` runs both
 
 ## Phase 1: Data and logic (no audio)
-- [ ] Seed data: shop, 15 products with invented sizes/materials and synonyms
-- [ ] Slots (next 3 days, tomorrow morning full) and localities
-- [ ] Inventory functions: lookup, alternatives, nearest slot, delivery charge
-- [ ] Matcher: synonyms + fuzzy + ambiguity
-- [ ] Number-to-words per language
-- [ ] Language tables (codes, yes/no, greetings)
-- [ ] Reply templates, with a test that every one is under 25 words
-- [ ] Unit tests passing
+- [x] Seed data: shop, 15 products with invented sizes/materials and synonyms
+- [x] Slots (next 3 days, tomorrow morning full) and localities
+- [x] Inventory functions: lookup, alternatives, nearest slot, delivery charge
+- [x] Matcher: synonyms + fuzzy + ambiguity
+- [x] Number-to-words per language
+- [x] Language tables (codes, yes/no, greetings)
+- [x] Reply templates, with a test that every one is under 25 words
+- [x] Unit tests passing
 
 ## Phase 2: Agent core (mock providers)
-- [ ] NLU schema + mock LLM
-- [ ] CallSession state machine
-- [ ] Flows: greeting, lookup, alternatives, follow-ups, booking and read-back, handoff, close
-- [ ] Error paths: noise (x2), silence (6s/15s), misheard, ambiguity, never confirming payment/discount
-- [ ] Scripted conversation tests passing
+- [x] NLU schema + mock LLM
+- [x] CallSession state machine
+- [x] Flows: greeting, lookup, alternatives, follow-ups, booking and read-back, handoff, close
+- [x] Error paths: noise (x2), silence (6s/15s), misheard, ambiguity, never confirming payment/discount
+- [x] Scripted conversation tests passing
 - [ ] Fact-checker utility
 
 ## Phase 3: Real providers
-- [ ] Verify Sarvam docs: STT/TTS endpoints, formats, language codes, confidence
-- [ ] Saaras STT adapter
-- [ ] Bulbul TTS adapter
-- [ ] Gemini NLU adapter
-- [ ] Groq NLU adapter + fallback wrapper
+- [x] Verify Sarvam docs: STT/TTS endpoints, formats, language codes, confidence
+- [x] Saaras STT adapter
+- [x] Bulbul TTS adapter
+- [x] Gemini NLU adapter
+- [x] Groq NLU adapter + fallback wrapper
 - [ ] Latency and accuracy script run on sample audio
 
 ## Phase 4: Caller experience
-- [ ] WebSocket hub
+- [x] WebSocket hub
 - [ ] Call start/end, timer
 - [ ] Mic capture + VAD + noise simulation
 - [ ] Live transcript with per-sentence language badges
@@ -69,22 +74,22 @@ Legend: `[ ]` todo, `[~]` in progress, `[x]` done.
 
 ## Phase 6: Owner voice updates
 - [ ] Hold-to-speak mic
-- [ ] Change extraction and product resolution
+- [x] Change extraction and product resolution
 - [ ] Diff card with Confirm/Cancel
 - [ ] Broadcast on save
 
 ## Phase 7: Summaries and messaging
-- [ ] Check for a Wispr Flow API; implement it or use the LLM fallback
-- [ ] Caller summary in the caller's language, from structured facts only
-- [ ] Simulated WhatsApp sender adapter
-- [ ] Follow-up message queued on owner approval
+- [x] Check for a Wispr Flow API; implement it or use the LLM fallback
+- [x] Caller summary in the caller's language, from structured facts only
+- [x] Simulated WhatsApp sender adapter
+- [x] Follow-up message queued on owner approval
 - [ ] "Summary sent" marker in the call log
 
 ## Phase 8: Unmet-demand report
-- [ ] Demand logging per request
-- [ ] Aggregation with a time window
+- [x] Demand logging per request
+- [x] Aggregation with a time window
 - [ ] Owner panel
-- [ ] Synthetic history in the seed
+- [x] Synthetic history in the seed
 
 ## Phase 9: Hardening and demo
 - [ ] Multi-language scripted call suite (Hinglish, Kanglish, Tanglish, Bengali, others)
@@ -111,3 +116,4 @@ Legend: `[ ]` todo, `[~]` in progress, `[x]` done.
 
 ## Log
 - 2026-11-27: Requirements gathered. Wrote `design.md`, `implementation.md`, `progress.md`.
+- 2026-11-27 (update 1): Scaffolded workspaces; wrote the whole server (seed data, matcher, inventory, templates for 11 languages, number words, call state machine, NLU contract, LLM chain Gemini > Groq > rules, Sarvam STT/TTS adapters, summaries with fact check, owner-update parser, demand report, WebSocket hub, REST API). 19 tests pass in mock mode, including full booking, misheard-detail, handoff, noise, silence and language-switch scenarios. Verified live over WebSocket: the Hinglish sofa example returns the right price, stock, slot and a product card. **Not yet verified:** real Sarvam / Gemini calls (no keys in this environment), template quality outside Hindi/English. **Next:** React UI (setup, caller, owner).
