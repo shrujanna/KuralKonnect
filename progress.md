@@ -1,6 +1,6 @@
 # KuralKonnect: Progress
 
-Last updated: 2026-11-27 (update 1). Status: **backend done and tested in mock mode (19 passing tests); web UI in progress.** Work is on branch `impl`.
+Last updated: 2026-11-27 (update 2). Status: **backend + web UI written, production build passes; browser verification in progress.** Work is on branch `impl`.
 
 Legend: `[ ]` todo, `[~]` in progress, `[x]` done.
 
@@ -25,10 +25,10 @@ Legend: `[ ]` todo, `[~]` in progress, `[x]` done.
 
 ## Phase 0: Scaffold
 - [x] npm workspaces (server, web)
-- [ ] Vite React app boots
+- [x] Vite React app boots
 - [x] Express + ws server boots
 - [x] `.env.example`, config loader, `.gitignore`
-- [ ] `npm run dev` runs both
+- [x] `npm run dev` runs both
 
 ## Phase 1: Data and logic (no audio)
 - [x] Seed data: shop, 15 products with invented sizes/materials and synonyms
@@ -58,37 +58,37 @@ Legend: `[ ]` todo, `[~]` in progress, `[x]` done.
 
 ## Phase 4: Caller experience
 - [x] WebSocket hub
-- [ ] Call start/end, timer
-- [ ] Mic capture + VAD + noise simulation
-- [ ] Live transcript with per-sentence language badges
-- [ ] Product card(s), order card, WhatsApp preview
-- [ ] Audio playback queue and echo muting
+- [x] Call start/end, timer
+- [x] Mic capture + VAD + noise simulation
+- [x] Live transcript with per-sentence language badges
+- [x] Product card(s), order card, WhatsApp preview
+- [x] Audio playback queue and echo muting
 
 ## Phase 5: Owner dashboard
-- [ ] Call log with one-line summaries (owner language)
-- [ ] Orders table with approve/reject
-- [ ] "Needs you" list
-- [ ] Inventory table
-- [ ] Setup screen
-- [ ] Live updates over WebSocket
+- [x] Call log with one-line summaries (owner language)
+- [x] Orders table with approve/reject
+- [x] "Needs you" list
+- [x] Inventory table
+- [x] Setup screen
+- [x] Live updates over WebSocket
 
 ## Phase 6: Owner voice updates
-- [ ] Hold-to-speak mic
+- [x] Hold-to-speak mic
 - [x] Change extraction and product resolution
-- [ ] Diff card with Confirm/Cancel
-- [ ] Broadcast on save
+- [x] Diff card with Confirm/Cancel
+- [x] Broadcast on save
 
 ## Phase 7: Summaries and messaging
 - [x] Check for a Wispr Flow API; implement it or use the LLM fallback
 - [x] Caller summary in the caller's language, from structured facts only
 - [x] Simulated WhatsApp sender adapter
 - [x] Follow-up message queued on owner approval
-- [ ] "Summary sent" marker in the call log
+- [x] "Summary sent" marker in the call log
 
 ## Phase 8: Unmet-demand report
 - [x] Demand logging per request
 - [x] Aggregation with a time window
-- [ ] Owner panel
+- [x] Owner panel
 - [x] Synthetic history in the seed
 
 ## Phase 9: Hardening and demo
@@ -116,4 +116,5 @@ Legend: `[ ]` todo, `[~]` in progress, `[x]` done.
 
 ## Log
 - 2026-11-27: Requirements gathered. Wrote `design.md`, `implementation.md`, `progress.md`.
-- 2026-11-27 (update 1): Scaffolded workspaces; wrote the whole server (seed data, matcher, inventory, templates for 11 languages, number words, call state machine, NLU contract, LLM chain Gemini > Groq > rules, Sarvam STT/TTS adapters, summaries with fact check, owner-update parser, demand report, WebSocket hub, REST API). 19 tests pass in mock mode, including full booking, misheard-detail, handoff, noise, silence and language-switch scenarios. Verified live over WebSocket: the Hinglish sofa example returns the right price, stock, slot and a product card. **Not yet verified:** real Sarvam / Gemini calls (no keys in this environment), template quality outside Hindi/English. **Next:** React UI (setup, caller, owner).
+- 2026-11-27 (update 1): Scaffolded workspaces; wrote the whole server (seed data, matcher, inventory, templates for 11 languages, number words, call state machine, NLU contract, LLM chain Gemini > Groq > rules, Sarvam STT/TTS adapters, summaries with fact check, owner-update parser, demand report, WebSocket hub, REST API). 19 tests pass in mock mode, including full booking, misheard-detail, handoff, noise, silence and language-switch scenarios. Verified live over WebSocket: the Hinglish sofa example returns the right price, stock, slot and a product card. **Not yet verified:** real Sarvam / Gemini calls (no keys in this environment), template quality outside Hindi/English. 
+- 2026-11-27 (update 2): Wrote the React app: setup form, caller screen (call button, timer, live transcript with per-sentence language badges, product / read-back / order cards, WhatsApp preview, noise toggle, type-instead box, VAD mic capture, Sarvam audio playback with browser-voice fallback), owner dashboard (live call log, Needs you, orders with approve/reject, inventory, hold-to-speak mic with diff card + Confirm, summary-language selector, unmet-demand panel). `vite build` passes. **Not yet verified:** UI behaviour in a real browser, real microphone, real Sarvam / Gemini calls. **Next:** drive both screens in Chrome, fix what breaks, then audio smoke script and README.
