@@ -162,3 +162,16 @@ Each phase ends with something runnable. Tick items in `progress.md`.
 | Browser echo or feedback loop | Mute capture during playback, headphone note in the README |
 | Template reply quality per language | Native-speaker review list in `progress.md`, because machine translation of templates is a risk |
 | Wispr Flow API unavailable | `SummaryProvider` fallback to the LLM |
+
+## 9. Phase 10: Owner follow-up (see design §13)
+
+- `agent/phone.js` number validation; `call.start` requires `phone`.
+- `providers/sender.js` replaces `sender.sim.js`: Twilio REST or simulated, background queue (one message per 3 s), long-message splitting, status tracking. Failed owner replies reopen the question.
+- `media/images.js`: product images and sample QR, served by the API and by a separate media-only port (the only one to tunnel).
+- `state/shopNotes.js`: approved shop details, saved to `server/data/shop-notes.json`.
+- `agent/translate.js`; NLU intents `general_query`, `request_catalog`; entities `noteId`, `category`.
+- `ws/callbacks.js`: simulated callbacks. WebSocket client messages `caller.register`, `callback.answer|decline`, `caller.activity {speaking|idle|typing}`; server messages `message`, `callback.ring|audio|closed`.
+- REST as built: `GET /api/state` serves the snapshot (instead of separate settings/inventory/orders/needs GETs). New: `POST /api/orders/:id/approve {payment: agent|owner}`, `POST /api/needs-you/:id/draft|reply`, `GET/POST /api/shop-notes`, `DELETE /api/shop-notes/:id`, `POST /api/owner/transcribe`, `PUT /api/inventory/:id/restock`.
+- `web/src/lib/voice.js` cuts long recordings and audio files into 25 s clips (Sarvam's limit is 30 s).
+- Utterance audio is uploaded over HTTP, not the WebSocket.
+

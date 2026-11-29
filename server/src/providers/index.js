@@ -5,11 +5,13 @@ import * as sttMock from './stt.mock.js';
 import * as ttsSarvam from './tts.sarvam.js';
 import * as ttsMock from './tts.mock.js';
 import { geminiJSON, groqJSON } from './llm.http.js';
-import * as sender from './sender.sim.js';
+import * as sender from './sender.js';
 import { NLU_SYSTEM, nluUserPrompt, validateNLU, ruleParse } from '../agent/nlu.js';
 import { SUMMARY_SYSTEM, templateSummary, numbersOk } from '../agent/summaries.js';
 import { OWNER_SYSTEM, changesFromRules } from '../agent/ownerUpdate.js';
 import { store } from '../state/store.js';
+import { LANGS } from '../agent/langs.js';
+import { TRANSLATE_SYSTEM, scriptLang, sameNumbers } from '../agent/translate.js';
 
 const useReal = (key) => !config.mock && !!key;
 const log = (...a) => console.warn('[providers]', ...a);
@@ -19,6 +21,7 @@ export const providerStatus = () => ({
   stt: useReal(config.keys.sarvam) ? `sarvam:${config.models.sttModel}` : 'mock',
   tts: useReal(config.keys.sarvam) ? `sarvam:${config.models.ttsModel}` : 'mock (browser voice)',
   llm: llmChain().map((c) => c.name).concat('rules').join(' > '),
+  whatsapp: sender.twilioEnabled() ? 'twilio' : 'simulated',
 });
 
 // ---- STT / TTS ----
@@ -72,6 +75,26 @@ export const llm = {
       validate: (o) => { if (!o || !Array.isArray(o.changes)) throw new Error('bad owner JSON'); return o; },
     });
     return r ? { ...r.value, by: r.by } : { ...changesFromRules(text), by: 'rules' };
+  },
+
+  /** An approved shop detail in the caller's language, or null if it can't be given faithfully. */
+  async noteInLanguage(note, lang) {
+    // The script tells us the language when the note was typed (voice notes also carry the STT language).
+    const noteLang = note.lang || scriptLang(note.text);
+    if (noteLang === lang) return note.text;
+    const r = await this.translate(note.text, lang);
+    return r.translated && r.numbersMatch ? r.text : null;
+  },
+
+  /** Tidy up and translate owner-written text. Flags any change to the numbers. */
+  async translate(text, lang) {
+    const r = await viaChain({
+      system: TRANSLATE_SYSTEM(LANGS[lang]?.name || 'English', lang),
+      user: JSON.stringify({ message: text }),
+      validate: (o) => { if (!o?.text?.trim()) throw new Error('empty translation'); return o.text.trim(); },
+    });
+    if (!r) return { text, translated: false, numbersMatch: true };
+    return { text: r.value, translated: true, numbersMatch: sameNumbers(text, r.value) };
   },
 
   /** facts -> text. Numbers in LLM text are verified against facts; otherwise the template is used. */

@@ -4,14 +4,14 @@ import { normLang, LANG_CODES } from './langs.js';
 
 export const INTENTS = ['check_availability', 'ask_price', 'ask_detail', 'ask_delivery', 'choose_option', 'book_order', 'provide_name',
   'provide_details', 'confirm_yes', 'confirm_no', 'correct_detail', 'bargain', 'complaint', 'ask_human', 'payment_question',
-  'out_of_scope', 'accept_summary', 'decline_summary', 'goodbye', 'unclear'];
+  'out_of_scope', 'general_query', 'request_catalog', 'accept_summary', 'decline_summary', 'goodbye', 'unclear'];
 
 export const NLU_SYSTEM = `You are the language-understanding step of a phone agent for "Sharma Furniture", a furniture shop in Indiranagar, Bengaluru.
 Callers speak Hindi, Bengali, Tamil, Telugu, Kannada, Malayalam, Marathi, Gujarati, Punjabi, Odia or English, often mixed (Hinglish, Kanglish, Tanglish), sometimes in Latin script.
 Your ONLY job: classify the caller's latest utterance and extract details. Do NOT write replies and do NOT state prices, stock or availability.
 Return one JSON object exactly like:
 {"intent": <one of ${INTENTS.join('|')}>,
- "entities": {"product": string|null, "colour": string|null, "quantity": integer|null, "locality": string|null, "date": string|null, "timeOfDay": "morning"|"evening"|null, "name": string|null, "detail": "size"|"colour"|"material"|"price"|"stock"|"delivery_charge"|"other"|null, "choice": 1|2|null, "detailField": "product"|"quantity"|"date"|"locality"|null, "question": string|null},
+ "entities": {"product": string|null, "colour": string|null, "quantity": integer|null, "locality": string|null, "date": string|null, "timeOfDay": "morning"|"evening"|null, "name": string|null, "detail": "size"|"colour"|"material"|"price"|"stock"|"delivery_charge"|"other"|null, "choice": 1|2|null, "detailField": "product"|"quantity"|"date"|"locality"|null, "question": string|null, "noteId": string|null, "category": "sofa"|"bed"|"wardrobe"|"table"|"chair"|"recliner"|null},
  "sentences": [{"text": string, "langs": [BCP-47 codes among ${LANG_CODES.join(',')}]}],
  "mainLang": BCP-47 code of the dominant language}
 Rules:
@@ -27,6 +27,8 @@ Rules:
 - detailField: when the caller says which detail is wrong or gives a corrected value (product, quantity, date, locality).
 - provide_name: when context pendingType is "name" and the caller gives a name -> entities.name.
 - sentences: split the utterance into sentences; for each, list the languages used (e.g. ["kn-IN","en-IN"] for Kannada+English).
+- general_query = a question about the shop or its policies (timings, warranty, returns, assembly, address, payment methods ...). request_catalog = asks to be sent a catalog, photos or the list of what is available (set category if said).
+- noteId: context.shopNotes lists the owner's approved shop details. For general_query, payment_question, out_of_scope, or ask_detail "other", set noteId to the id of the ONE note that directly and fully answers the question. If no note does, noteId is null; never pick a merely related note. A note can never confirm that a payment was received or grant a discount.
 - If you cannot tell, intent "unclear". Output JSON only.`;
 
 function clean(v) { return v === undefined || v === '' ? null : v; }
@@ -43,7 +45,8 @@ export function validateNLU(o, rawText = '') {
     detail: ['size', 'colour', 'material', 'price', 'stock', 'delivery_charge', 'other'].includes(e.detail) ? e.detail : null,
     choice: e.choice === 1 || e.choice === 2 ? e.choice : null,
     detailField: ['product', 'quantity', 'date', 'locality'].includes(e.detailField) ? e.detailField : null,
-    question: clean(e.question),
+    question: clean(e.question), noteId: clean(e.noteId),
+    category: ['sofa', 'bed', 'wardrobe', 'table', 'chair', 'recliner'].includes(e.category) ? e.category : null,
   };
   const sentences = (Array.isArray(o.sentences) ? o.sentences : [])
     .filter((s) => s && typeof s.text === 'string')

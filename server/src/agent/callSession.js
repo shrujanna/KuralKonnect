@@ -1,26 +1,34 @@
 // Call state machine. The LLM only classifies/extracts; every fact in a reply comes from inventory.
 import { store, nextId } from '../state/store.js';
 import { LANGS, normLang, lexicalYesNo } from './langs.js';
-import { say } from './replies.js';
+import { say, render } from './replies.js';
+import { moneyDisplay } from './numbers.js';
+import { findNoteByKeywords } from '../state/shopNotes.js';
+import { productImagePath } from '../media/images.js';
 import { matchProduct, matchLocality, pickFromCandidates } from './matcher.js';
 import {
   avail, alternatives, inStockInCategory, resolveDate, findSlot, slotLabel, createOrder,
+  restockDate, dateText, catalogItems, groupOf,
 } from './inventory.js';
 import { logDemand } from './demand.js';
 import { llm, synthesize, sender } from '../providers/index.js';
 
 const IGNORE_PLACES = /^(bengaluru|bangalore|blr|home|ghar|house|my (home|place|house)|office)$/i;
-const HANDOFF_INTENTS = { bargain: 'bargaining', complaint: 'complaint', ask_human: 'asked for a human', payment_question: 'payment / discount question', out_of_scope: 'out-of-scope question' };
+const HANDOFF_INTENTS = { bargain: 'bargaining', complaint: 'complaint', ask_human: 'asked for a human' };
+// Questions that owner-approved shop details may answer.
+const INFO_INTENTS = ['general_query', 'payment_question', 'out_of_scope'];
+const LOOKS_LIKE_QUESTION = /\?|^\s*(what|how|which|when|where|why|is|are|can|do|does|will)\b|\b(kya|kitna|kitne|kitni|kab|kaun|kahan|kaise)\b/i;
 
 export class CallSession {
-  /** @param {object} opts  {id, startLang, now} */
-  constructor({ id = nextId('CALL'), startLang, now = () => new Date() } = {}) {
+  /** @param {object} opts  {id, startLang, phone, now} */
+  constructor({ id = nextId('CALL'), startLang, phone = null, now = () => new Date() } = {}) {
     this.now = now;
     this.settings = { ...store.settings };
     const start = normLang(startLang || this.settings.startLang);
     this.call = {
       id, startedAt: Date.now(), endedAt: null, startLang: start, mainLang: start, status: 'active',
       turns: [], flags: [], summaries: {}, needsIds: [], orderId: null, summarySent: false, callbackPromised: false,
+      phone, answers: [], questions: [], catalogSent: null, detailsMessageId: null,
       noise: false, discussed: [],
     };
     this.cart = { productId: null, qty: null, locality: null, dateISO: null, timeOfDay: null, slot: null, name: null };
@@ -53,6 +61,24 @@ export class CallSession {
   /** Client reports agent audio finished playing: only now do silence timers run. */
   agentDonePlaying() { this.startSilenceTimers(); }
 
+  /**
+   * The caller is doing something, so they are not silent.
+   * 'speaking' stops the clock until the clip arrives; 'idle' (clip discarded) and 'typing' restart it.
+   */
+  callerActivity(kind) {
+    if (this.ended) return;
+    if (kind === 'speaking') {
+      this.clearTimers();
+      this.timers.guard = setTimeout(() => this.startSilenceTimers(), 30000); // in case the clip never arrives
+    } else if (kind === 'idle') {
+      this.clearTimers();
+      this.startSilenceTimers();
+    } else if (kind === 'typing' && this.silenceActive) {
+      this.clearTimers();
+      this.startSilenceTimers();
+    }
+  }
+
   async end(reason = 'caller_ended') {
     if (this.ended) return;
     this.ended = true;
@@ -81,7 +107,9 @@ export class CallSession {
     const ctx = this.nluContext();
     const nlu = await llm.parseUtterance(clean, ctx);
     const langs = this.turnLangs(nlu, lang);
-    this.updateMainLang(langs, lang);
+    // A name or a two-word English phrase ("Book it") says little about the caller's language.
+    const weak = this.pending?.type === 'name' || (this.langVotes.length > 0 && langs.length === 1 && langs[0] === 'en-IN' && clean.split(/\s+/).length <= 2);
+    if (!weak) this.updateMainLang(langs, lang);
     this.addTurn({ who: 'caller', text: clean, lang: langs[0] || this.call.mainLang, langMix: langs, sentences: nlu.sentences, confidence: conf, intent: nlu.intent });
 
     const replies = await this.route(nlu, clean);
@@ -95,6 +123,7 @@ export class CallSession {
       currentProduct: this.focus ? this.focus.name : null,
       cart: { product: this.cart.productId ? store.product(this.cart.productId)?.name : null, qty: this.cart.qty, locality: this.cart.locality?.name || null },
       options: this.pending?.ids ? this.pending.ids.map((id) => store.product(id).name) : null,
+      shopNotes: store.shopNotes.map((n) => ({ id: n.id, text: n.text })),
     };
   }
 
@@ -141,9 +170,13 @@ export class CallSession {
     const yn = lexicalYesNo(raw);
     const p = this.pending;
 
+    // A side question during booking: answer it, then repeat what we were waiting for.
+    if (['name', 'confirm', 'field'].includes(p?.type) && INFO_INTENTS.includes(nlu.intent) && yn === null) {
+      return [...await this.answerFromNotes(nlu, raw), ...await this.reprompt()];
+    }
+
     // Pending-state handlers first (deterministic yes/no where it matters).
     if (p?.type === 'confirm') return this.onConfirm(yn, nlu, raw);
-    if (p?.type === 'summary') return this.onSummaryAnswer(yn, nlu);
     if (p?.type === 'name' && !HANDOFF_INTENTS[nlu.intent]) return this.onName(nlu, raw);
     if (p?.type === 'which' && !HANDOFF_INTENTS[nlu.intent]) return this.onWhich(nlu, raw);
     if (p?.type === 'slotOffer' && !HANDOFF_INTENTS[nlu.intent]) {
@@ -152,6 +185,21 @@ export class CallSession {
     }
 
     if (HANDOFF_INTENTS[nlu.intent]) return this.handoff(HANDOFF_INTENTS[nlu.intent], raw);
+    if (INFO_INTENTS.includes(nlu.intent)) return this.answerFromNotes(nlu, raw);
+    if (nlu.intent === 'request_catalog') return this.sendCatalog(e.category);
+
+    // "Shall I send a catalog?"
+    if (p?.type === 'alt' && p.catalog && yn && !e.choice && !/\b(book|order)\b|बुक/i.test(raw)) {
+      const named = pickFromCandidates(p.ids.map((id) => store.product(id)), { phrase: e.product || '', colour: e.colour || '', raw });
+      if (yn === 'yes' && !named) {
+        this.pending = p.ids.length ? { type: 'alt', ids: p.ids } : null;
+        return this.sendCatalog(p.catalog);
+      }
+      if (yn === 'no' && !named && raw.trim().split(/\s+/).length <= 3) {
+        this.pending = p.ids.length ? { type: 'alt', ids: p.ids } : null;
+        return [say(lang, 'askProduct')];
+      }
+    }
 
     if (p?.type === 'field') {
       // Answer to "which area / how many / which day": fill that field and carry on booking.
@@ -184,7 +232,13 @@ export class CallSession {
         if (this.focus && avail(this.focus) > 0) return this.startBooking(e); // "haan, book kar do"
         return [say(lang, 'askProduct')];
       case 'confirm_no': return [say(lang, 'askProduct')];
-      case 'book_order': return this.startBooking(e);
+      case 'book_order':
+        // "Book it" while we are offering alternatives to a sold-out item: ask which one.
+        if (this.pending?.type === 'alt' && this.pending.ids.length > 1 && this.focus && avail(this.focus) <= 0) {
+          const [a, b] = this.pending.ids.map((id) => store.product(id));
+          return [say(lang, 'ambiguous', { a: a.name, b: b.name })];
+        }
+        return this.startBooking(e);
       case 'provide_details':
       case 'provide_name':
         if (this.cart.productId) { this.applyBookingEntities(e); return this.advanceBooking(); }
@@ -236,10 +290,19 @@ export class CallSession {
     logDemand({ callId: this.call.id, label, available: false, outcome: 'enquiry' });
     const alts = inStockInCategory(m.category, 2);
     alts.forEach((a) => this.card('product', { product: this.pub(a) }));
-    if (alts.length) this.pending = { type: 'alt', ids: alts.map((a) => a.id) };
     const key = alts.length === 2 ? 'outOfStock2' : alts.length === 1 ? 'outOfStock1' : 'outOfStock0';
-    if (!alts.length) this.needs('question', `Caller asked for ${label}, which is not in the catalogue.`);
-    return [say(lang, key, { product: label, alt1: alts[0]?.name, price1: alts[0]?.price, alt2: alts[1]?.name, price2: alts[1]?.price })];
+    if (!alts.length) {
+      this.call.questions.push(`Wants a ${label}`);
+      this.needs('question', `Caller asked for ${label}, which is not in the catalogue.`, { question: `Do we have a ${label}?` });
+    }
+    const out = [say(lang, key, { product: label, alt1: alts[0]?.name, price1: alts[0]?.price, alt2: alts[1]?.name, price2: alts[1]?.price })];
+    return [...out, ...this.offerAlternatives(alts, m.category)];
+  }
+
+  offerAlternatives(alts, category) {
+    const catalog = this.call.phone && catalogItems(category).length ? category : null;
+    this.pending = alts.length || catalog ? { type: 'alt', ids: alts.map((a) => a.id), catalog } : null;
+    return catalog ? [say(this.call.mainLang, 'offerCatalog')] : [];
   }
 
   async presentProduct(p, e, afterChoice) {
@@ -259,10 +322,14 @@ export class CallSession {
       logDemand({ callId: this.call.id, label: p.name, productId: p.id, available: false, outcome: 'enquiry' });
       const alts = alternatives(p, 2);
       alts.forEach((a) => this.card('product', { product: this.pub(a) }));
-      this.pending = alts.length ? { type: 'alt', ids: alts.map((a) => a.id) } : null;
       const key = alts.length === 2 ? 'outOfStock2' : alts.length === 1 ? 'outOfStock1' : 'outOfStock0';
-      if (!alts.length) this.needs('question', `${p.name} is out of stock and no alternative found.`);
-      return [say(lang, key, { product: p.name, alt1: alts[0]?.name, price1: alts[0]?.price, alt2: alts[1]?.name, price2: alts[1]?.price })];
+      if (!alts.length) this.needs('question', `${p.name} is out of stock and no alternative found.`, { question: `When can the caller get a ${p.name}?` });
+      const restock = restockDate(p, this.now());
+      return [
+        say(lang, key, { product: p.name, alt1: alts[0]?.name, price1: alts[0]?.price, alt2: alts[1]?.name, price2: alts[1]?.price }),
+        restock ? say(lang, 'restockOn', { date: dateText(restock, lang) }) : say(lang, 'restockUnknown'),
+        ...this.offerAlternatives(alts, groupOf(p) === 'others' ? p.category : groupOf(p)),
+      ];
     }
     logDemand({ callId: this.call.id, label: p.name, productId: p.id, available: true, outcome: 'enquiry' });
 
@@ -326,12 +393,7 @@ export class CallSession {
       case 'stock': return [say(lang, 'detailStock', { product: p.name, v: avail(p) })];
       case 'price': return [say(lang, 'price', { product: p.name, price: p.price })];
       case 'delivery_charge': return this.answerDelivery(e);
-      default: {
-        const q = e.question || raw;
-        this.needs('question', `Caller asked about ${p.name}: "${q}"`);
-        this.call.callbackPromised = true;
-        return [say(lang, 'checkOwner')];
-      }
+      default: return this.answerFromNotes(nlu, e.question || raw);
     }
   }
 
@@ -396,8 +458,30 @@ export class CallSession {
     return [r];
   }
 
-  onName(nlu, raw) {
+  /** Repeat whatever the booking is waiting for. */
+  async reprompt() {
+    const lang = this.call.mainLang;
+    const p = this.pending;
+    if (p?.type === 'name') return [say(lang, 'askName')];
+    if (p?.type === 'confirm') return this.readBack();
+    if (p?.type === 'field') return [say(lang, { locality: 'askLocality', date: 'askDate', qty: 'askQty' }[p.field])];
+    return [];
+  }
+
+  async onName(nlu, raw) {
     const e = nlu.entities;
+    const lang = this.call.mainLang;
+    // A question is not a name: answer it and ask for the name again.
+    if (!e.name && nlu.intent !== 'provide_name') {
+      if (nlu.intent === 'request_catalog') return [...await this.sendCatalog(e.category), ...await this.reprompt()];
+      if (nlu.intent === 'ask_delivery' || e.detail === 'delivery_charge') return [...await this.answerDelivery(e), ...await this.reprompt()];
+      if (['ask_detail', 'ask_price'].includes(nlu.intent)) {
+        const detail = nlu.intent === 'ask_price' ? 'price' : e.detail;
+        return [...await this.answerDetail({ ...nlu, entities: { ...e, detail } }, raw), ...await this.reprompt()];
+      }
+      if (LOOKS_LIKE_QUESTION.test(raw)) return [...await this.answerFromNotes(nlu, raw), ...await this.reprompt()];
+      if (['check_availability', 'bargain', 'goodbye'].includes(nlu.intent) && raw.trim().split(/\s+/).length > 3) return [say(lang, 'askName')];
+    }
     let name = e.name || (nlu.intent === 'provide_name' || !raw.includes('?') ? raw.trim() : null);
     name = name && name.replace(/^(my name is|i am|i'm|mera naam|naam)\s+/i, '').trim().slice(0, 40);
     if (!name || name.split(/\s+/).length > 4) return [say(this.call.mainLang, 'askName')];
@@ -454,7 +538,7 @@ export class CallSession {
     // Stock may have changed while we talked: never promise what isn't there.
     if (avail(p) < c.qty) { this.pending = null; return this.presentProduct(p, {}, false); }
     if (c.slot.booked >= c.slot.capacity) { this.pending = null; c.slot = null; return this.advanceBooking(); }
-    const order = createOrder({ callId: this.call.id, callerName: c.name, product: p, qty: c.qty, locality: c.locality, slot: c.slot, lang });
+    const order = createOrder({ callId: this.call.id, callerName: c.name, phone: this.call.phone, product: p, qty: c.qty, locality: c.locality, slot: c.slot, lang });
     this.call.orderId = order.id;
     this.pending = null;
     logDemand({ callId: this.call.id, label: p.name, productId: p.id, available: true, outcome: 'booked' });
@@ -464,44 +548,77 @@ export class CallSession {
     return [say(lang, 'booked', { name: order.callerName })];
   }
 
-  // ---------- handoff & close ----------
+  // ---------- handoff ----------
   handoff(reason, raw) {
     const lang = this.call.mainLang;
     this.call.callbackPromised = true;
     const prod = this.focus ? ` about ${this.focus.name}` : '';
-    this.needs('handoff', `Caller needs a callback (${reason})${prod}${raw ? `: "${raw.slice(0, 120)}"` : ''}.`);
-    if (this.pending && this.pending.type !== 'summary') this.pending = null;
+    this.needs('handoff', `Caller needs a reply (${reason})${prod}${raw ? `: "${raw.slice(0, 120)}"` : ''}.`, { question: raw || reason });
+    const open = raw || reason;
+    if (!this.call.questions.includes(open)) this.call.questions.push(open);
+    this.pending = null;
     return [say(lang, 'handoff')];
   }
 
-  close() {
-    const lang = this.call.mainLang;
-    this.pending = { type: 'summary' };
-    if (!this.call.discussed.length && !this.call.orderId && !this.call.callbackPromised) { this.pending = null; this.closeAfterSpeech = true; return [say(lang, 'bye')]; }
-    return [say(lang, 'askSummary')];
+  // ---------- shop questions (owner-approved details only) ----------
+  async findNote(nlu, raw) {
+    const byId = store.shopNotes.find((n) => n.id === nlu.entities.noteId);
+    if (byId) return byId;
+    // Keyword matching only stands in when no LLM looked at the question.
+    return nlu.by === 'rules' ? findNoteByKeywords(store.shopNotes, raw) : null;
   }
 
-  async onSummaryAnswer(yn, nlu) {
+  /** Answer from the owner's own words; anything else goes to the owner with the exact question. */
+  async answerFromNotes(nlu, raw) {
     const lang = this.call.mainLang;
-    const yes = yn === 'yes' || (yn === null && nlu.intent === 'accept_summary');
-    const no = yn === 'no' || (yn === null && nlu.intent === 'decline_summary');
-    if (!yes && !no) return [say(lang, 'askSummary')];
+    const note = await this.findNote(nlu, raw);
+    if (note) {
+      const text = await llm.noteInLanguage(note, lang);
+      if (text) {
+        this.call.answers.push({ question: raw, answer: note.text });
+        return [{ key: 'note', lang, speech: text, display: text }];
+      }
+    }
+    return this.askOwner(raw, this.focus ? `Question about ${this.focus.name}` : 'Question the agent could not answer');
+  }
+
+  askOwner(question, reason) {
+    this.call.callbackPromised = true;
+    if (!this.call.questions.includes(question)) this.call.questions.push(question);
+    this.needs('question', `${reason}: "${question.slice(0, 200)}"`, { question });
+    return [say(this.call.mainLang, 'checkOwner')];
+  }
+
+  // ---------- catalog ----------
+  async sendCatalog(category) {
+    const lang = this.call.mainLang;
+    const items = catalogItems(category || this.focus?.category || null);
+    if (!items.length || !this.call.phone) return this.askOwner('Caller asked for a catalog', 'Catalog could not be sent');
+    const common = { callId: this.call.id, phone: this.call.phone, lang, kind: 'catalog' };
+    const messages = [await sender.send({ ...common, text: render(lang, 'waCatalog') })];
+    for (const p of items) {
+      messages.push(await sender.send({ ...common, text: `${p.name}\n${moneyDisplay(p.price)}\n${p.size}\n${p.material}`, image: productImagePath(p.id) }));
+    }
+    this.call.catalogSent = items.map((p) => p.name);
+    messages.forEach((message) => this.card('message', { message }));
+    store.touchCall(this.call);
+    return [say(lang, 'catalogSent')];
+  }
+
+  // ---------- close ----------
+  close() {
     this.pending = null;
     this.closeAfterSpeech = true;
-    if (no) return [say(lang, 'declined')];
-    const text = await this.callerSummary(lang);
-    const msg = await sender.send({ callId: this.call.id, lang, text, kind: 'summary' });
-    this.call.summarySent = true;
-    this.call.messageIds = [...(this.call.messageIds || []), msg.id];
-    this.card('message', { message: msg });
-    store.touchCall(this.call);
-    return [say(lang, 'sent')];
+    return [say(this.call.mainLang, this.call.phone ? 'byeSend' : 'bye')];
   }
 
   // ---------- facts & summaries ----------
   factsBundle() {
     const c = this.call;
-    const products = c.discussed.map((id) => store.product(id)).filter(Boolean).map((p) => ({ name: p.name, price: p.price, available: avail(p) }));
+    const products = c.discussed.map((id) => store.product(id)).filter(Boolean).map((p) => {
+      const restock = avail(p) <= 0 ? restockDate(p, this.now()) : null;
+      return { name: p.name, price: p.price, available: avail(p), size: p.size, material: p.material, ...(restock ? { restockDate: restock } : {}) };
+    });
     const order = c.orderId ? store.orders.find((o) => o.id === c.orderId) : null;
     const statusText = { pending: 'pending owner approval', approved: 'approved by the owner', rejected: 'could not be confirmed' };
     const slot = order ? store.slots.find((s) => s.id === order.delivery.slotId) : null;
@@ -510,14 +627,16 @@ export class CallSession {
       callerName: this.cart.name || order?.callerName || null,
       delivery: order && slot ? { slot: slotLabel(slot, 'en-IN', this.now()), locality: order.locality, charge: order.delivery.charge } : null,
       order: order ? { id: order.id, status: order.status, statusText: statusText[order.status], total: order.total } : null,
+      answers: c.answers,
+      pendingQuestions: c.questions,
+      catalogSent: c.catalogSent,
       callback: c.callbackPromised,
       callbackReason: store.needsYou.filter((n) => n.callId === c.id && n.type !== 'approval').map((n) => n.reason)[0] || null,
       dropped: c.status === 'dropped',
     };
   }
 
-  async callerSummary(lang) { return (await llm.summarize(this.factsBundle(), lang, 'caller')).text; }
-
+  /** Every call: a summary for the owner, and the call details for the customer. */
   async finalizeSummary() {
     const lang = store.settings.ownerLang;
     const facts = this.factsBundle();
@@ -525,6 +644,14 @@ export class CallSession {
     const r = await llm.summarize(facts, lang, 'owner');
     this.call.summaries[lang] = r.text;
     this.call.oneLine = r.text;
+    store.touchCall(this.call);
+    if (!this.call.phone) return;
+    const to = this.call.mainLang;
+    const text = (await llm.summarize(facts, to, 'caller')).text;
+    const msg = await sender.send({ callId: this.call.id, phone: this.call.phone, lang: to, text, kind: 'summary' });
+    this.call.summarySent = true;
+    this.call.detailsMessageId = msg.id;
+    this.card('message', { message: msg });
     store.touchCall(this.call);
   }
 
@@ -542,7 +669,11 @@ export class CallSession {
   needs(type, reason, extra = {}) {
     const dup = store.needsYou.find((n) => n.callId === this.call.id && n.type === type && n.reason === reason);
     if (dup) return dup;
-    const n = store.addNeed({ id: nextId('NEED'), callId: this.call.id, type, reason, status: 'open', ts: Date.now(), ...extra });
+    const n = store.addNeed({
+      id: nextId('NEED'), callId: this.call.id, type, reason, status: 'open', ts: Date.now(),
+      phone: this.call.phone, callerName: this.cart.name || null, lang: this.call.mainLang,
+      productName: this.focus?.name || null, replies: [], ...extra,
+    });
     this.call.needsIds.push(n.id);
     store.touchCall(this.call);
     return n;
@@ -574,5 +705,5 @@ export class CallSession {
       await this.end('silence');
     }, s.silenceEndMs);
   }
-  clearTimers() { clearTimeout(this.timers.prompt); clearTimeout(this.timers.end); this.silenceActive = false; }
+  clearTimers() { Object.values(this.timers).forEach(clearTimeout); this.silenceActive = false; }
 }

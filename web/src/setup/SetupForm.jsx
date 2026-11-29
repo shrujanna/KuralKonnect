@@ -56,6 +56,7 @@ export default function SetupForm() {
             <li>Speech-to-text: <code>{health.stt}</code></li>
             <li>Text-to-speech: <code>{health.tts}</code></li>
             <li>Language model: <code>{health.llm}</code></li>
+            <li>WhatsApp: <code>{health.whatsapp}</code></li>
           </ul>
           <small className="muted">Keys are set in the server's <code>.env</code> (see <code>.env.example</code>). Without keys the demo runs in mock mode: typed input and the browser voice.</small>
         </div>

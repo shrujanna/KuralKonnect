@@ -9,6 +9,7 @@ export default defineConfig({
     host: true,
     proxy: {
       '/api': api,
+      '/media': api,
       '/ws': { target: api.replace('http', 'ws'), ws: true },
     },
   },

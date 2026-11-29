@@ -139,7 +139,11 @@ export function matchProduct(products, { phrase = '', colour = '', raw = '' } = 
 export function pickFromCandidates(candidates, { phrase = '', colour = '', raw = '', choice = null } = {}) {
   if (choice && candidates[choice - 1]) return candidates[choice - 1];
   const r = matchProduct(candidates, { phrase, colour, raw });
-  return r.status === 'match' ? r.product : null;
+  if (r.status === 'match') return r.product;
+  // "grey wala": a colour is enough when only one of the named options has it.
+  const colours = colourIn(makeQuery(phrase, colour, raw));
+  const same = candidates.filter((c) => colours.has(c.colour));
+  return same.length === 1 ? same[0] : null;
 }
 
 /** Locality resolution. null = none mentioned, {ok} or {unlisted}. */

@@ -2,7 +2,8 @@
 // when both LLMs fail. English / Hinglish / romanised-Indic keywords plus a few native-script ones.
 import { lexicalYesNo } from './langs.js';
 import { norm } from './matcher.js';
-import { COLOUR_WORDS } from '../state/seed.js';
+import { COLOUR_WORDS, isoDate } from '../state/seed.js';
+import { topicsOf } from '../state/shopNotes.js';
 
 const has = (t, words) => words.some((w) => t.includes(w));
 const BARGAIN = ['discount', 'kam karo', 'kam kijiye', 'kam kar', 'thoda kam', 'last price', 'best price', 'bargain', 'cheaper', 'reduce the price', 'price kam', 'less price', 'rate kam', 'कम करो', 'कम कीजिए', 'छूट', 'डिस्काउंट', 'ಕಡಿಮೆ ಮಾಡಿ', 'ಡಿಸ್ಕೌಂಟ್', 'குறைங்க', 'தள்ளுபடி', 'తగ్గించ', 'డిస్కౌంట్', 'ছাড়', 'কমান'];
@@ -62,7 +63,7 @@ const ITEM = '(?:pcs|pieces?|piece|nos|units?|sofas?|beds?|tables?|chairs?|wardr
 export function parseUtterance(text, ctx = {}) {
   const raw = String(text || '');
   const t = ' ' + norm(raw) + ' ';
-  const entities = { product: null, colour: null, quantity: null, locality: null, date: null, timeOfDay: null, name: null, detail: null, choice: null, detailField: null, question: null };
+  const entities = { product: null, colour: null, quantity: null, locality: null, date: null, timeOfDay: null, name: null, detail: null, choice: null, detailField: null, question: null, noteId: null, category: null };
 
   // entities
   entities.product = raw.trim() || null;
@@ -90,7 +91,9 @@ export function parseUtterance(text, ctx = {}) {
   if (has(t, BARGAIN.map(norm))) intent = 'bargain';
   else if (has(t, COMPLAINT.map(norm))) intent = 'complaint';
   else if (has(t, HUMAN.map(norm))) intent = 'ask_human';
+  else if (/catalog|catalogue|photos? bhej|कैटलॉग|ಕ್ಯಾಟಲಾಗ್/i.test(raw)) intent = 'request_catalog';
   else if (has(t, PAYMENT.map(norm))) intent = 'payment_question';
+  else if (topicsOf(raw).length) intent = 'general_query';
   else if (has(t, DELIV_CHARGE.map(norm))) { intent = 'ask_detail'; entities.detail = 'delivery_charge'; }
   else if (has(t, SIZE.map(norm))) { intent = 'ask_detail'; entities.detail = 'size'; }
   else if (has(t, MATERIAL.map(norm))) { intent = 'ask_detail'; entities.detail = 'material'; }
@@ -116,6 +119,31 @@ export function parseUtterance(text, ctx = {}) {
   const langs = scriptLangs(raw);
   const main = langs.find((l) => l !== 'en-IN') || langs[0] || null;
   return { intent, entities, sentences: [{ text: raw, langs: langs.length ? langs : [] }], mainLang: main, confidence: 0.6 };
+}
+
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+const WEEKDAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+const RESTOCK_CUE = /restock|back in stock|will (?:be )?(?:back|come|arrive)|coming|aayeg[ai]|aayenge|ayeg[ai]|aa ?jayeg[ai]|आएगा|आएगी|आएंगे|आ जाएगा/i;
+
+/** "blue sofa 5 December ko aayega" -> ISO date. Null unless the clause is about restocking and names a date. */
+export function parseRestockDate(clause, now = new Date()) {
+  const t = String(clause).toLowerCase();
+  if (!RESTOCK_CUE.test(t)) return null;
+  const at = (days) => isoDate(new Date(now.getFullYear(), now.getMonth(), now.getDate() + days));
+  const iso = t.match(/\b\d{4}-\d{2}-\d{2}\b/);
+  if (iso) return iso[0];
+  const dm = t.match(/\b(\d{1,2})(?:st|nd|rd|th)?\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*/);
+  if (dm) {
+    const d = new Date(now.getFullYear(), MONTHS.indexOf(dm[2]), Number(dm[1]));
+    if (isoDate(d) < isoDate(now)) d.setFullYear(d.getFullYear() + 1);
+    return isoDate(d);
+  }
+  const inDays = t.match(/\b(?:in\s+(\d{1,3})\s+days?|(\d{1,3})\s+din\s+(?:mein|me|baad))/);
+  if (inDays) return at(Number(inDays[1] || inDays[2]));
+  const wd = WEEKDAYS.findIndex((w) => t.includes(w));
+  if (wd >= 0) return at((wd - now.getDay() + 7) % 7 || 7);
+  if (/tomorrow|\bkal\b|कल/.test(t)) return at(1);
+  return null;
 }
 
 /** Owner voice update, e.g. "Grey sofa sold out, naye recliners aaye hain, 24,000 rupaye". */

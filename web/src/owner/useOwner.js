@@ -39,7 +39,8 @@ export function useOwner() {
               for (const x of p) products = upsert(products, { ...x, available: x.stock - x.reserved }, 'id', false);
               return { ...d, products };
             }
-            case 'message.queued': return { ...d, messages: upsert(d.messages, p) };
+            case 'message.queued': case 'message.updated': return { ...d, messages: upsert(d.messages, { ...p }) };
+            case 'notes.updated': return { ...d, shopNotes: p };
             case 'change.pending': return { ...d, pendingChanges: upsert(d.pendingChanges, p) };
             case 'change.resolved': return { ...d, pendingChanges: d.pendingChanges.filter((c) => c.id !== p.id) };
             case 'settings.updated': return { ...d, settings: p };

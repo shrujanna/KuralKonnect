@@ -1,6 +1,6 @@
 # KuralKonnect: Progress
 
-Last updated: 2026-11-27 (update 3). Status: **feature-complete in mock mode; 20 tests pass; verified end to end over the real HTTP/WebSocket API. NOT yet verified: a real browser (Chrome extension was not connected), real microphone, real Sarvam / Gemini / Groq calls.** Work is on branch `impl`.
+Last updated: 2026-11-29 (update 4). Status: **owner follow-up features built; 38 tests pass; both screens clicked through in headless Chrome in mock mode (typed calls; mic buttons with a fake microphone and intercepted speech requests). NOT yet verified: real microphone and speakers, real Sarvam / Gemini / Groq calls, real Twilio delivery.** Work is on branch `impl`.
 
 Legend: `[ ]` todo, `[~]` in progress, `[x]` done.
 
@@ -99,6 +99,26 @@ Legend: `[ ]` todo, `[~]` in progress, `[x]` done.
 - [x] README with demo script and setup
 - [ ] Native-speaker template review
 
+## Phase 10: Owner follow-up
+- [x] Caller WhatsApp number; call details to the customer after every call
+- [x] Shop details by voice / file / text, used for general questions
+- [x] Questions inbox; owner reply with translation review; WhatsApp or simulated callback
+- [x] Restock dates; catalog on request with images
+- [x] Booking approval with payment choice; demo UPI ID and sample QR
+- [x] Questions / Bookings / Summaries inboxes
+- [~] Twilio sandbox adapter: tested against a fake only; needs a real send
+- [ ] Voice, translation and note selection with real keys
+- [ ] Native-speaker review of the new phrases (all 11 languages are machine-drafted)
+- [ ] Future scope: payment confirmation to owner and customer; real outbound calls
+
+## Fixed in update 4
+- A question asked at the name step was saved as the name
+- Silence timer could end a call while the caller was speaking or typing
+- Owner hold-to-speak stopped recording after 50 ms (and ignored an early release)
+- "Book it" on a sold-out item looped; a colour alone ("grey wala") did not pick an option
+- Mock mode treated mic noise as unclear speech
+- Short English turns flipped the reply language
+
 ## Per-language status
 | Language | Templates | Numbers | Tested with audio |
 |---|---|---|---|
@@ -119,3 +139,5 @@ Legend: `[ ]` todo, `[~]` in progress, `[x]` done.
 - 2026-11-27 (update 1): Scaffolded workspaces; wrote the whole server (seed data, matcher, inventory, templates for 11 languages, number words, call state machine, NLU contract, LLM chain Gemini > Groq > rules, Sarvam STT/TTS adapters, summaries with fact check, owner-update parser, demand report, WebSocket hub, REST API). 19 tests pass in mock mode, including full booking, misheard-detail, handoff, noise, silence and language-switch scenarios. Verified live over WebSocket: the Hinglish sofa example returns the right price, stock, slot and a product card. **Not yet verified:** real Sarvam / Gemini calls (no keys in this environment), template quality outside Hindi/English. 
 - 2026-11-27 (update 2): Wrote the React app: setup form, caller screen (call button, timer, live transcript with per-sentence language badges, product / read-back / order cards, WhatsApp preview, noise toggle, type-instead box, VAD mic capture, Sarvam audio playback with browser-voice fallback), owner dashboard (live call log, Needs you, orders with approve/reject, inventory, hold-to-speak mic with diff card + Confirm, summary-language selector, unmet-demand panel). `vite build` passes. **Not yet verified:** UI behaviour in a real browser, real microphone, real Sarvam / Gemini calls. **Next:** drive both screens in Chrome, fix what breaks, then audio smoke script and README.
 - 2026-11-27 (update 3): Ran the whole flow against the real server over HTTP + WebSocket (call, booking, approval, follow-up message, owner voice-text update, Confirm, Hindi owner summary, demand panel data, owner live events). Found and fixed: owner update split "24,000" at the comma and lost the product for the price clause. Added a regression test (20 pass). Wrote README with run steps and demo script and `server/scripts/pipeline.mjs`. **Could not verify in Chrome** (extension not connected), so the React screens have only been built, not clicked through. **Known gaps:** template wording for non-Hindi/English languages is machine-drafted and needs native review; numbers are spoken as words only in Hindi/English (others rely on Bulbul preprocessing); no real-audio accuracy numbers yet; stale-stock call summaries are frozen at call end.
+- 2026-11-29 (update 4): Added the owner follow-up features (design §13), fixed the bugs listed above, added feature, API/WebSocket and Twilio-adapter tests, and ran a browser check.
+- 2026-11-29 (update 5): Callbacks now also send the reply as a WhatsApp copy, whether or not the call connects.

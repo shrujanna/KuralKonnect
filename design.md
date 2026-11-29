@@ -142,9 +142,21 @@ Each caller request is logged as a demand record: product attributes asked for, 
 Hindi, Bengali, Tamil, Telugu, Kannada, Malayalam, Marathi, Gujarati, Punjabi, Odia, English. Each needs: a Saaras/Bulbul code, greeting and template strings, yes/no vocabulary, number-to-words, a UI label, and a badge string. Code-mixed badges are built from per-sentence language detection ("Kannada + English").
 
 ## 11. Non-goals
-Real telephony (Exotel/Twilio), real WhatsApp, persistence, auth, multi-shop, payments, and production-grade latency tuning.
+Real telephony (Exotel/Twilio), production WhatsApp (only the Twilio sandbox), persistence beyond shop details, auth, multi-shop, payments, and production-grade latency tuning.
 
 ## 12. Success checks (prototype-level)
 - Zero wrong prices or stock figures in a scripted set of 30+ calls (checked by automated comparison of every number spoken or shown against inventory).
 - Every flow in section 5 and every row in section 6 can be demonstrated end to end.
 - The end-to-end turn (end of speech to start of reply audio) is ideally under about 3 seconds on a normal connection.
+
+## 13. Owner follow-up update (replaces anything above that conflicts)
+
+- **Caller number:** entered before calling (the browser has no caller ID). The screen says call details and requested updates go to it on WhatsApp. This replaces the end-of-call summary question.
+- **After every call**, including dropped ones: a summary for the owner and call details for the customer.
+- **Shop details:** the owner adds them by voice, audio or text file, or typing, reviews the text and saves. General questions (including payment methods) are answered only from these, in the owner's words (translated if needed, with numbers checked). The LLM only picks which entry answers. It can pick wrongly. Bargaining, complaints and requests for a person always go to the owner.
+- **Unknown questions:** "the owner will get back to you" (no time promise). The owner gets the question, reason, call details and number; replies by voice or text; reviews the cleaned-up translation; then sends it on WhatsApp or has the agent call back (simulated, one-way). Every callback also sends a WhatsApp copy at once. The question is done if the call was answered or the copy has not failed; it reopens only if neither reached the customer.
+- **Out of stock:** two alternatives, the owner's restock date if set (never guessed), and an offer to send a catalog of in-stock items. It is sent only on request.
+- **Booking approval:** the owner chooses "agent sends payment details" (demo UPI ID, non-payable sample QR) or "I'll handle it". The customer is told either way. Payment confirmation to both sides is future scope.
+- **Owner UI:** in the app only, with Questions, Bookings and Summaries inboxes.
+- **WhatsApp:** Twilio sandbox when configured, otherwise simulated.
+- **Voice:** unchanged (Saaras, Bulbul, templates). Samvaad is not used.

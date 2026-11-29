@@ -60,13 +60,14 @@ test('yes / no lexical', () => {
 test('all templates: no stray placeholders and speech < 25 words', () => {
   const vars = { product: 'Grey 3-seater sofa', price: 24000, price1: 16500, price2: 22000, total: 24300, charge: 500, stock: 2,
     slot: 'tomorrow 4 PM to 7 PM', delivCharge: 500, alt1: 'Beige 2-seater sofa', alt2: 'Brown L-shape sofa',
-    a: 'Grey 3-seater sofa', b: 'Blue 3-seater sofa', v: 'fabric', locality: 'Indiranagar', qty: 1, name: 'Ravi' };
+    a: 'Grey 3-seater sofa', b: 'Blue 3-seater sofa', v: 'fabric', locality: 'Indiranagar', qty: 1, name: 'Ravi', date: '5 December', order: 'ORD-1001', upi: 'demo-only@invalid', payee: 'Demo' };
   for (const [code, l] of Object.entries(LANGS)) {
     for (const key of Object.keys(l.T)) {
       for (const mode of ['speech', 'display']) {
         const out = render(code, key, vars, mode);
         assert.ok(!/\{\w+\}/.test(out), `${code}.${key} has placeholder: ${out}`);
-        if (mode === 'speech') assert.ok(wordCount(out) < 25, `${code}.${key} has ${wordCount(out)} words: ${out}`);
+        // wa* keys are written WhatsApp messages, so the spoken limit does not apply.
+        if (mode === 'speech' && !key.startsWith('wa')) assert.ok(wordCount(out) < 25, `${code}.${key} has ${wordCount(out)} words: ${out}`);
       }
     }
   }

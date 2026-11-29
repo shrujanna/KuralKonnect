@@ -4,6 +4,8 @@ import { store } from '../state/store.js';
 import { CallSession } from '../agent/callSession.js';
 import { normLang } from '../agent/langs.js';
 import { providerStatus } from '../providers/index.js';
+import { normPhone } from '../agent/phone.js';
+import { registerScreen, answerCallback, declineCallback } from './callbacks.js';
 
 export const sessions = new Map(); // callId -> CallSession
 const owners = new Set();
@@ -28,11 +30,23 @@ export function attachHub(server) {
       return;
     }
     let myCall = null;
+    let myPhone = null; // set by the screen's presence connection
     ws.on('message', async (raw) => {
       let m; try { m = JSON.parse(raw.toString()); } catch { return; }
       try {
-        if (m.type === 'call.start') {
-          const s = new CallSession({ startLang: normLang(m.startLang || store.settings.startLang) });
+        if (m.type === 'caller.register') {
+          myPhone = normPhone(m.phone);
+          if (myPhone) registerScreen(myPhone, ws);
+        } else if (m.type === 'callback.answer' && myPhone) {
+          await answerCallback(m.id, ws, myPhone);
+        } else if (m.type === 'callback.decline' && myPhone) {
+          declineCallback(m.id, myPhone);
+        } else if (m.type === 'caller.activity' && myCall) {
+          sessions.get(myCall)?.callerActivity(m.kind);
+        } else if (m.type === 'call.start' && !myCall) {
+          const phone = normPhone(m.phone);
+          if (!phone) return send(ws, { type: 'error', payload: { message: 'Enter a valid WhatsApp number to call.' } });
+          const s = new CallSession({ startLang: normLang(m.startLang || store.settings.startLang), phone });
           myCall = s.call.id;
           sessions.set(myCall, s);
           if (!callSockets.has(myCall)) callSockets.set(myCall, new Set());

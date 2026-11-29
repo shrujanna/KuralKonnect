@@ -18,6 +18,17 @@ export const config = {
     ttsModel: env.SARVAM_TTS_MODEL || 'bulbul:v3',
     ttsSpeaker: env.SARVAM_TTS_SPEAKER || 'shubh',
   },
+  twilio: {
+    sid: env.TWILIO_ACCOUNT_SID || '',
+    token: env.TWILIO_AUTH_TOKEN || '',
+    from: env.TWILIO_WHATSAPP_FROM || '',
+  },
+  publicMediaUrl: env.PUBLIC_MEDIA_URL || '',
+  mediaPort: num(env.MEDIA_PORT, 3002),
+  payment: {
+    upiId: env.DEMO_UPI_ID || 'demo-only@invalid',
+    payee: env.DEMO_PAYEE || 'Sharma Furniture (DEMO)',
+  },
   defaults: {
     startLang: 'hi-IN',
     ownerLang: 'en-IN',

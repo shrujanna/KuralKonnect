@@ -50,19 +50,22 @@ export function OrderCard({ order: o }) {
   );
 }
 
-export function WhatsAppPreview({ message }) {
-  const time = new Date(message.ts).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
+export function WhatsAppPreview({ messages }) {
   return (
     <div className="wa">
       <div className="wa-head">
         <span className="wa-avatar">SF</span>
-        <div><b>Sharma Furniture</b><small>WhatsApp · simulated</small></div>
+        <div><b>Sharma Furniture</b><small>WhatsApp preview</small></div>
       </div>
       <div className="wa-body">
-        <div className="wa-bubble">
-          {message.text.split('\n').map((l, i) => <div key={i}>{l || ' '}</div>)}
-          <span className="wa-time">{time} ✓✓</span>
-        </div>
+        {messages.map((m) => (
+          <div key={m.id} className="wa-bubble">
+            {m.image && <img src={m.image} alt={m.kind === 'payment' ? 'Sample QR, not payable' : 'Product'} />}
+            {m.text.split('\n').map((l, i) => <div key={i}>{l || ' '}</div>)}
+            <span className="wa-time">{new Date(m.ts).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })} · {m.status}</span>
+            {m.error && <small className="warn-text">{m.error}</small>}
+          </div>
+        ))}
       </div>
     </div>
   );

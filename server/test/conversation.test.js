@@ -53,10 +53,10 @@ test('follow-ups answered from inventory only; unknown goes to owner', async () 
 
 test('handoff: bargaining, complaint, human, payment, unlisted locality', async () => {
   for (const [text, re] of [
-    ['can you give a discount on this sofa', /owner will call you back within 30 minutes/],
-    ['I have a complaint about my last order', /30 minutes/],
-    ['I want to talk to owner', /30 minutes/],
-    ['Can I pay by UPI or EMI?', /30 minutes/],
+    ['can you give a discount on this sofa', /owner will get back to you/],
+    ['I have a complaint about my last order', /owner will get back to you/],
+    ['I want to talk to owner', /owner will get back to you/],
+    ['Can I pay by UPI or EMI?', /owner will get back to you/],
   ]) {
     const { say, store } = newCall('en-IN');
     assert.match(await say(text), re);
@@ -64,7 +64,7 @@ test('handoff: bargaining, complaint, human, payment, unlisted locality', async 
   }
   const c = newCall('en-IN');
   await c.say('grey sofa available?');
-  assert.match(await c.say('deliver to Electronic City please'), /30 minutes/);
+  assert.match(await c.say('deliver to Electronic City please'), /owner will get back to you/);
   assert.match(c.store.needsYou[0].reason, /unlisted locality/);
 });
 
@@ -106,16 +106,19 @@ test('misheard detail: "no" asks which, re-asks only that', async () => {
   assert.equal(store.orders[0].total, 24300);
 });
 
-test('close: asks WhatsApp summary, clear yes sends it and marks the call', async () => {
+test('close: no permission question; call details go to the customer, summary to the owner', async () => {
   const { say, store, s, log } = newCall('en-IN');
   await say('grey sofa available? deliver tomorrow to Indiranagar');
-  assert.match(await say('thank you'), /summary on WhatsApp/);
-  const r = await say('yes please');
-  assert.match(r, /Sent/);
-  assert.ok(s.call.summarySent);
-  assert.equal(store.messages.length, 1);
-  assert.match(store.messages[0].text, /Grey 3-seater sofa: ₹24,000/);
+  assert.match(await say('thank you'), /send these call details on WhatsApp/);
   assert.ok(log.closing);
+  await s.end();
+  assert.ok(s.call.summarySent);
+  assert.ok(s.call.oneLine);
+  assert.equal(store.messages.length, 1);
+  assert.equal(store.messages[0].phone, '+919876543210');
+  assert.equal(store.messages[0].status, 'simulated');
+  assert.match(store.messages[0].text, /Grey 3-seater sofa: ₹24,000/);
+  assert.match(store.messages[0].text, /210 x 90 x 85 cm/);
 });
 
 test('noise: low confidence twice -> callback + Needs you', async () => {
@@ -123,7 +126,7 @@ test('noise: low confidence twice -> callback + Needs you', async () => {
   await s.handleUtterance({ text: 'mmm', confidence: 0.3 });
   assert.match(log.agent.at(-1).text, /आवाज़ साफ़ नहीं आई/);
   await s.handleUtterance({ text: '', confidence: 0 });
-  assert.match(log.agent.at(-1).text, /30 मिनट/);
+  assert.match(log.agent.at(-1).text, /Owner आपसे संपर्क करेंगे/);
   assert.equal(store.needsYou[0].type, 'audio');
 });
 

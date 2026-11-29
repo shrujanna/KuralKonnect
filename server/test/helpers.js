@@ -5,7 +5,7 @@ import { CallSession } from '../src/agent/callSession.js';
 
 export function newCall(startLang = 'hi-IN') {
   store.reset();
-  const s = new CallSession({ startLang });
+  const s = new CallSession({ startLang, phone: '+919876543210' });
   const log = { agent: [], cards: [], turns: [], closing: false };
   s.on({
     onAgent: ({ turn }) => log.agent.push(turn),

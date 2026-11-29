@@ -22,7 +22,7 @@ function makeNoiseBuffer(ctx, seconds = 6) {
   return buf;
 }
 
-export async function openMic({ noise = false, onUtterance, onLevel, vad = true }) {
+export async function openMic({ noise = false, onUtterance, onLevel, onSpeechStart, onDiscard, vad = true }) {
   const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: !noise, channelCount: 1 } });
   const ctx = new (window.AudioContext || window.webkitAudioContext)();
   const src = ctx.createMediaStreamSource(stream);
@@ -44,21 +44,26 @@ export async function openMic({ noise = false, onUtterance, onLevel, vad = true 
 
   const mime = MediaRecorder.isTypeSupported('audio/webm;codecs=opus') ? 'audio/webm;codecs=opus' : '';
   let recorder = null; let chunks = []; let startedAt = 0;
+  let aborted = false;
   let listening = true; let speaking = false; let belowSince = 0; let aboveSince = 0; let floor = 0.01; let stopped = false;
   const buf = new Float32Array(analyser.fftSize);
 
   const begin = () => {
     chunks = [];
+    aborted = false;
     recorder = new MediaRecorder(dest.stream, mime ? { mimeType: mime } : undefined);
     recorder.ondataavailable = (e) => e.data.size && chunks.push(e.data);
     recorder.onstop = () => {
       const dur = performance.now() - startedAt;
       const blob = new Blob(chunks, { type: recorder.mimeType || 'audio/webm' });
+      if (aborted) return; // capture was muted because the agent started speaking
       if (dur > 450 && blob.size > 1000) onUtterance?.(blob, dur);
+      else onDiscard?.();
     };
     startedAt = performance.now();
     recorder.start();
     speaking = true;
+    onSpeechStart?.();
   };
   const finish = () => { speaking = false; if (recorder?.state === 'recording') recorder.stop(); };
 
@@ -68,7 +73,8 @@ export async function openMic({ noise = false, onUtterance, onLevel, vad = true 
     let sum = 0; for (let i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
     const rms = Math.sqrt(sum / buf.length);
     onLevel?.(rms);
-    if (!vad || !listening) { if (speaking) finish(); return; }
+    if (!vad) { if (speaking && performance.now() - startedAt > 28000) finish(); return; } // push-to-talk: the button decides
+    if (!listening) return;
     const now = performance.now();
     // adaptive noise floor (only learn while not speaking)
     if (!speaking) floor = floor * 0.95 + Math.min(rms, 0.08) * 0.05;
@@ -90,7 +96,7 @@ export async function openMic({ noise = false, onUtterance, onLevel, vad = true 
   return {
     setNoise(on) { noiseGain.gain.value = on ? 0.9 : 0; },
     /** Mute capture while the agent speaks (avoids echo) */
-    setListening(v) { listening = v; if (!v && speaking) { speaking = false; recorder?.state === 'recording' && recorder.stop(); chunks = []; } },
+    setListening(v) { listening = v; if (!v && speaking) { aborted = true; finish(); } },
     /** Manual push-to-talk (owner) */
     startManual() { if (!speaking) begin(); },
     stopManual() { finish(); },

@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { connect, api } from '../lib/ws.js';
 import { openMic, createPlayer } from '../lib/audio.js';
 import { badge } from '../lib/langs.js';
+import { useCustomerPhone, normPhone } from './useCustomerPhone.js';
+import IncomingCall from './IncomingCall.jsx';
 import { ProductCard, ReadbackCard, OrderCard, WhatsAppPreview } from './Cards.jsx';
 
 const fmt = (s) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
@@ -41,7 +43,8 @@ export default function CallerScreen() {
   const [endStatus, setEndStatus] = useState(null);
 
   const ws = useRef(null); const mic = useRef(null); const player = useRef(null);
-  const callId = useRef(null); const closing = useRef(false); const scroller = useRef(null);
+  const callId = useRef(null); const closing = useRef(false); const scroller = useRef(null); const lastTyping = useRef(0);
+  const customer = useCustomerPhone();
 
   useEffect(() => () => cleanup(), []);
   useEffect(() => {
@@ -56,10 +59,16 @@ export default function CallerScreen() {
     mic.current = null; ws.current = null; player.current = null;
   }
 
+  const activity = (kind) => ws.current?.send({ type: 'caller.activity', kind });
+
   async function startCall() {
+    const phone = customer.register();
+    if (!phone) { setError('Enter a valid WhatsApp number, for example 98765 43210.'); return; }
+    callId.current = null;
     setError(''); setItems([]); setSecs(0); setPhase('connecting'); setEndStatus(null); closing.current = false;
     let settings = null;
-    try { settings = (await api('/state')).settings; } catch { /* server down handled below */ }
+    let mockStt = false;
+    try { const state = await api('/state'); settings = state.settings; mockStt = state.providers.stt === 'mock'; } catch { /* server down handled below */ }
     const noiseOn = settings?.noiseDefault || noise;
     setNoise(noiseOn);
 
@@ -73,10 +82,14 @@ export default function CallerScreen() {
       },
     });
 
-    try {
+    // Without speech-to-text every sound would count as "unclear audio", so keep the mic off.
+    if (mockStt) setMicOk(false);
+    else try {
       mic.current = await openMic({
         noise: noiseOn,
         onLevel: setLevel,
+        onSpeechStart: () => activity('speaking'),
+        onDiscard: () => activity('idle'),
         onUtterance: async (blob) => {
           if (!callId.current) return;
           setThinking(true);
@@ -92,17 +105,17 @@ export default function CallerScreen() {
     }
 
     ws.current = connect('/ws?role=caller', {
-      onOpen: () => ws.current.send({ type: 'call.start', startLang: settings?.startLang, noise: noiseOn }),
+      onOpen: () => ws.current.send({ type: 'call.start', phone, startLang: settings?.startLang, noise: noiseOn }),
       onClose: () => setPhase((p) => (p === 'active' || p === 'connecting' ? 'ended' : p)),
       onMessage: (m) => {
         const p = m.payload;
         if (m.type === 'call.started') { callId.current = p.callId; setProviders(p.providers); setPhase('active'); }
         else if (m.type === 'turn') { setItems((x) => [...x, { type: 'turn', t: p, k: p.id }]); if (p.who === 'agent') setThinking(false); }
         else if (m.type === 'agent.audio') player.current?.push({ audio: p.audio, speech: p.speech, lang: p.lang });
-        else if (m.type === 'card') setItems((x) => [...x, { type: 'card', c: p, k: `${Date.now()}${Math.random()}` }]);
+        else if (m.type === 'card' && p.kind !== 'message') setItems((x) => [...x, { type: 'card', c: p, k: `${Date.now()}${Math.random()}` }]);
         else if (m.type === 'call.closing') closing.current = true;
         else if (m.type === 'call.ended') { setEndStatus(p); setPhase('ended'); mic.current?.close(); mic.current = null; setThinking(false); }
-        else if (m.type === 'error') { setError(p.message); setThinking(false); }
+        else if (m.type === 'error') { setError(p.message); setThinking(false); if (!callId.current) { cleanup(); setPhase('idle'); } }
       },
     });
   }
@@ -123,12 +136,12 @@ export default function CallerScreen() {
     ws.current?.send({ type: 'noise.toggle', on });
   }
 
-  const message = items.find((i) => i.type === 'card' && i.c.kind === 'message')?.c.message;
   const active = phase === 'active';
 
   return (
     <div className="phone-wrap">
       <div className="phone">
+        {customer.incoming && phase !== 'active' && <IncomingCall call={customer.incoming} onAnswer={customer.answer} onDecline={customer.decline} onClose={customer.dismiss} />}
         <header className="phone-head">
           <div>
             <div className="shopname">Sharma Furniture</div>
@@ -141,12 +154,18 @@ export default function CallerScreen() {
           <div className="dial">
             <div className="dial-art">📞</div>
             <p>Speak in any language: Hindi, Kannada, Tamil, Telugu, Bengali, Malayalam, Marathi, Gujarati, Punjabi, Odia or English. Mixing is fine.</p>
+            <label className="phone-field">Your WhatsApp number
+              <input type="tel" inputMode="tel" autoComplete="tel" value={customer.input} onChange={(e) => customer.setInput(e.target.value)} onBlur={() => customer.register()} placeholder="98765 43210" />
+            </label>
+            <small className="hint">We'll send your call details and requested updates to this WhatsApp number.</small>
             <button className="call-btn" onClick={startCall} disabled={phase === 'connecting'}>
               {phase === 'connecting' ? 'Connecting…' : 'Call Sharma Furniture'}
             </button>
             <label className="toggle"><input type="checkbox" checked={noise} onChange={(e) => setNoise(e.target.checked)} /> Simulate shop noise</label>
             <small className="hint">Use headphones to avoid echo. Allow the microphone when asked.</small>
             {error && <div className="err">{error}</div>}
+            {normPhone(customer.input) && <small className="hint">Keep this screen open to receive a callback.</small>}
+            {customer.messages.length > 0 && <WhatsAppPreview messages={customer.messages} />}
           </div>
         ) : (
           <>
@@ -159,12 +178,13 @@ export default function CallerScreen() {
                 if (c.kind === 'order') return <OrderCard key={it.k} order={c.order} />;
                 return null;
               })}
+              {phase === 'active' && customer.messages.length > 0 && <WhatsAppPreview messages={customer.messages} />}
               {thinking && <div className="turn agent"><div className="bubble typing"><i /><i /><i /></div></div>}
               {phase === 'ended' && (
                 <div className="ended">
                   Call ended · {fmt(secs)}{endStatus?.status === 'dropped' ? ' · line was silent' : ''}
-                  {message && (<><h4>Message preview</h4><WhatsAppPreview message={message} /></>)}
-                  {!message && <small>No WhatsApp summary was requested.</small>}
+                  <small>Your call details go to {normPhone(customer.input)} on WhatsApp.</small>
+                  {customer.messages.length > 0 && <WhatsAppPreview messages={customer.messages} />}
                 </div>
               )}
             </div>
@@ -174,11 +194,14 @@ export default function CallerScreen() {
                 <div className="status">
                   {speaking ? <span className="pill speak">Agent speaking…</span>
                     : micOk ? <span className="pill listen">Listening <span className="meter"><b style={{ width: `${Math.min(100, level * 900)}%` }} /></span></span>
-                    : <span className="pill warn">Mic unavailable, type below</span>}
+                    : <span className="pill warn">{providers?.stt === 'mock' ? 'Typing mode (no speech key)' : 'Mic unavailable, type below'}</span>}
                   <label className="toggle small"><input type="checkbox" checked={noise} onChange={toggleNoise} /> Simulate noise</label>
                 </div>
                 <form className="typebox" onSubmit={sendText}>
-                  <input value={text} onChange={(e) => setText(e.target.value)} placeholder="…or type what you'd say" aria-label="type instead of speaking" />
+                  <input value={text} onChange={(e) => {
+                    setText(e.target.value);
+                    if (Date.now() - lastTyping.current > 1000) { lastTyping.current = Date.now(); activity('typing'); }
+                  }} placeholder="…or type what you'd say" aria-label="type instead of speaking" />
                   <button type="submit" disabled={!text.trim()}>Send</button>
                 </form>
                 <button className="end-btn" onClick={endCall}>End call</button>

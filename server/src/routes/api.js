@@ -2,9 +2,13 @@ import express from 'express';
 import multer from 'multer';
 import { store } from '../state/store.js';
 import { sessions } from '../ws/hub.js';
-import { approveOrder, rejectOrder, avail, slotLabel } from '../agent/inventory.js';
+import { approveOrder, rejectOrder, avail } from '../agent/inventory.js';
+import { config } from '../config.js';
+import { render } from '../agent/replies.js';
+import { qrImagePath } from '../media/images.js';
+import { ringCustomer, isRinging, resetCallbacks } from '../ws/callbacks.js';
 import { unmetDemand } from '../agent/demand.js';
-import { buildPending, confirmChange, cancelChange } from '../agent/ownerUpdate.js';
+import { buildPending, confirmChange, cancelChange, isValidRestockDate } from '../agent/ownerUpdate.js';
 import { llm, transcribe, sender, providerStatus } from '../providers/index.js';
 import { LANGS, normLang } from '../agent/langs.js';
 import { PRODUCTS } from '../state/seed.js';
@@ -24,7 +28,7 @@ function snapshot() {
     calls: [...store.calls.values()].sort((a, b) => b.startedAt - a.startedAt),
     messages: store.messages,
     pendingChanges: [...store.pendingChanges.values()].filter((c) => c.status === 'pending'),
-    slots: store.slots, demand: unmetDemand(7),
+    slots: store.slots, demand: unmetDemand(7), shopNotes: store.shopNotes,
   };
 }
 
@@ -68,6 +72,7 @@ api.post('/calls/:id/utterance', upload.single('audio'), async (req, res) => {
   if (!s) return res.status(404).json({ error: 'no such active call' });
   if (!req.file) return res.status(400).json({ error: 'audio required' });
   res.status(202).json({ accepted: true });
+  s.callerActivity('speaking'); // no silence prompts while we transcribe
   const stt = await transcribe({ audio: req.file.buffer, mime: req.file.mimetype || req.body.mime, langHint: null, keyterms: keyterms() });
   await s.handleUtterance({ text: stt.text, lang: stt.lang, confidence: stt.confidence });
 });
@@ -86,40 +91,130 @@ api.get('/calls', async (req, res) => {
   res.json([...store.calls.values()].sort((a, b) => b.startedAt - a.startedAt));
 });
 
-// ---- orders / needs-you ----
-async function queueFollowUp(order, status) {
-  const call = store.calls.get(order.callId);
-  if (!call?.summarySent) return null; // caller never opted in to WhatsApp messages
-  const facts = {
-    products: order.items.map((i) => ({ name: i.name, price: i.price, available: avail(store.product(i.productId)) })),
-    callerName: order.callerName,
-    delivery: { slot: slotLabel(store.slots.find((s) => s.id === order.delivery.slotId) || { date: order.delivery.date, label: order.delivery.slotLabel }, 'en-IN'), locality: order.locality, charge: order.delivery.charge },
-    order: { id: order.id, status, statusText: status === 'approved' ? 'approved by the owner' : 'could not be confirmed', total: order.total },
-    callback: false,
-  };
-  const r = await llm.summarize(facts, order.lang, 'caller');
-  return sender.send({ callId: order.callId, lang: order.lang, text: r.text, kind: 'followup' });
+// ---- orders ----
+/** Order updates always go to the customer, in their language, from fixed templates. */
+async function notifyOrder(order, status, payment) {
+  if (!order.phone) return [];
+  const common = { callId: order.callId, phone: order.phone, lang: order.lang };
+  const vars = { name: order.callerName, order: order.id };
+  const say = (key, extra = {}) => render(order.lang, key, { ...vars, ...extra });
+  if (status === 'rejected') return [await sender.send({ ...common, kind: 'followup', text: say('waRejected') })];
+  const approved = say('waApproved');
+  if (payment === 'agent') {
+    const text = `${approved}\n${say('waPayAgent', { total: order.total, upi: config.payment.upiId, payee: config.payment.payee })}`;
+    return [await sender.send({ ...common, kind: 'payment', text, image: qrImagePath(order.id) })];
+  }
+  return [await sender.send({ ...common, kind: 'followup', text: `${approved}\n${say('waPayOwner')}` })];
 }
 
-api.post('/orders/:id/approve', async (req, res) => {
-  const o = approveOrder(req.params.id);
-  if (!o) return res.status(404).json({ error: 'not found' });
-  for (const n of store.needsYou.filter((n) => n.orderId === o.id && n.status === 'open')) { n.status = 'done'; store.updateNeed(n); }
-  const msg = await queueFollowUp(o, 'approved');
-  res.json({ order: o, followUp: msg });
-});
-api.post('/orders/:id/reject', async (req, res) => {
-  const o = rejectOrder(req.params.id);
-  if (!o) return res.status(404).json({ error: 'not found' });
-  for (const n of store.needsYou.filter((n) => n.orderId === o.id && n.status === 'open')) { n.status = 'done'; store.updateNeed(n); }
-  const msg = await queueFollowUp(o, 'rejected');
-  res.json({ order: o, followUp: msg });
-});
-api.post('/needs-you/:id/done', (req, res) => {
+async function decideOrder(req, res, status) {
+  const existing = store.orders.find((x) => x.id === req.params.id);
+  if (!existing) return res.status(404).json({ error: 'not found' });
+  if (existing.status !== 'pending') return res.status(409).json({ error: `order already ${existing.status}` });
+  const payment = status === 'approved' ? req.body?.payment : null;
+  if (status === 'approved' && !['agent', 'owner'].includes(payment)) return res.status(400).json({ error: "payment must be 'agent' or 'owner'" });
+  existing.payment = payment;
+  const order = status === 'approved' ? approveOrder(existing.id) : rejectOrder(existing.id);
+  for (const n of store.needsYou.filter((n) => n.orderId === order.id && n.status === 'open')) { n.status = 'done'; store.updateNeed(n); }
+  const messages = await notifyOrder(order, status, payment);
+  return res.json({ order, messages });
+}
+api.post('/orders/:id/approve', (req, res) => decideOrder(req, res, 'approved'));
+api.post('/orders/:id/reject', (req, res) => decideOrder(req, res, 'rejected'));
+
+// ---- questions for the owner ----
+const findNeed = (req, res) => {
   const n = store.needsYou.find((x) => x.id === req.params.id);
-  if (!n) return res.status(404).json({ error: 'not found' });
-  n.status = 'done'; store.updateNeed(n);
-  res.json(n);
+  if (!n) res.status(404).json({ error: 'not found' });
+  return n;
+};
+const markDone = (n) => { n.status = 'done'; store.updateNeed(n); };
+
+api.post('/needs-you/:id/done', (req, res) => {
+  const n = findNeed(req, res);
+  if (n) { markDone(n); res.json(n); }
+});
+
+/** The owner's words, cleaned up and translated for review. Nothing is sent yet. */
+api.post('/needs-you/:id/draft', async (req, res) => {
+  const n = findNeed(req, res);
+  if (!n) return;
+  const original = String(req.body?.text || '').trim().slice(0, 1000);
+  if (!original) return res.status(400).json({ error: 'text required' });
+  const r = await llm.translate(original, n.lang);
+  res.json({ original, draft: r.text, lang: n.lang, translated: r.translated, numbersMatch: r.numbersMatch });
+});
+
+const sendReply = (n, text) => sender.send({ callId: n.callId, phone: n.phone, lang: n.lang, kind: 'reply', text: `${render(n.lang, 'waReply')}\n${text}` });
+
+/** Send the reviewed reply on WhatsApp, or as a (simulated) callback with a WhatsApp copy. */
+api.post('/needs-you/:id/reply', async (req, res) => {
+  const n = findNeed(req, res);
+  if (!n) return;
+  const text = String(req.body?.text || '').trim().slice(0, 1000);
+  const channel = req.body?.channel;
+  if (!text || !['whatsapp', 'call'].includes(channel)) return res.status(400).json({ error: "text and channel ('whatsapp' or 'call') required" });
+  if (!n.phone) return res.status(400).json({ error: 'no phone number for this caller' });
+
+  if (channel === 'whatsapp') {
+    const msg = await sendReply(n, text);
+    n.replies.push({ channel, text, messageId: msg.id, status: msg.status, ts: Date.now() });
+    // If delivery fails later, the message.updated listener below reopens the question.
+    markDone(n);
+    return res.json({ need: n, message: msg });
+  }
+
+  if (isRinging(n.phone)) return res.status(409).json({ error: 'already ringing this customer' });
+  const reply = { channel, text, status: 'ringing', ts: Date.now() };
+  // The customer has the answer if they picked up, or if the WhatsApp copy has not failed.
+  const settle = () => {
+    if (reply.status === 'answered' || (reply.status !== 'ringing' && reply.whatsapp !== 'failed')) markDone(n);
+    else store.updateNeed(n);
+  };
+  // Ring before the first await, so a second click sees this call as already ringing.
+  const cb = ringCustomer({ phone: n.phone, lang: n.lang, text, onDone: (status) => { reply.status = status; settle(); } });
+  reply.status = cb.status;
+  const msg = await sendReply(n, text);
+  reply.messageId = msg.id;
+  reply.whatsapp = msg.status;
+  n.replies.push(reply);
+  settle();
+  res.json({ need: n, callback: cb, message: msg });
+});
+
+store.on('event', ({ type, payload }) => {
+  if (type !== 'message.updated') return;
+  for (const n of store.needsYou) {
+    const reply = n.replies?.find((r) => r.messageId === payload.id);
+    if (!reply) continue;
+    // For a callback, `status` is the call's outcome and `whatsapp` is the copy's delivery.
+    if (reply.channel === 'call') reply.whatsapp = payload.status;
+    else reply.status = payload.status;
+    reply.error = payload.error;
+    // Reopen only if nothing reached them. While ringing, the call's outcome decides.
+    if (payload.status === 'failed' && !['answered', 'ringing'].includes(reply.status)) n.status = 'open';
+    store.updateNeed(n);
+  }
+});
+
+// ---- shop details ----
+api.get('/shop-notes', (_req, res) => res.json(store.shopNotes));
+api.post('/shop-notes', (req, res) => {
+  const text = String(req.body?.text || '').trim();
+  if (!text || text.length > 20000) return res.status(400).json({ error: 'text required (max 20,000 characters)' });
+  res.json({ added: store.addNotes(text, req.body?.lang ? normLang(req.body.lang, null) : null) });
+});
+api.delete('/shop-notes/:id', (req, res) => (store.removeNote(req.params.id) ? res.json({ ok: true }) : res.status(404).json({ error: 'not found' })));
+
+// ---- restock dates ----
+api.put('/inventory/:id/restock', (req, res) => {
+  const p = store.product(req.params.id);
+  if (!p) return res.status(404).json({ error: 'not found' });
+  const date = req.body?.date || null;
+  if (date && !isValidRestockDate(date)) return res.status(400).json({ error: 'date must be today or later (YYYY-MM-DD)' });
+  p.restockDate = date;
+  store.inventoryChanged([p.id]);
+  res.json(pubProduct(p));
 });
 
 // ---- owner voice updates ----
@@ -127,6 +222,14 @@ async function ownerPending(text, lang) {
   const raw = await llm.parseOwnerUpdate(text);
   return buildPending({ transcript: text, lang, raw });
 }
+/** One clip (30 s max for Sarvam) to text, for shop details and spoken replies. */
+api.post('/owner/transcribe', upload.single('audio'), async (req, res) => {
+  if (!req.file) return res.status(400).json({ error: 'audio required' });
+  if (providerStatus().stt === 'mock') return res.status(503).json({ error: 'Voice needs a Sarvam API key. Type or upload a text file instead.' });
+  const stt = await transcribe({ audio: req.file.buffer, mime: req.file.mimetype, langHint: null, keyterms: keyterms() });
+  if (stt.error) return res.status(502).json({ error: 'Speech-to-text failed. Try again.' });
+  res.json({ text: stt.text, lang: stt.lang });
+});
 api.post('/owner/voice', upload.single('audio'), async (req, res) => {
   if (!req.file) return res.status(400).json({ error: 'audio required' });
   const stt = await transcribe({ audio: req.file.buffer, mime: req.file.mimetype, langHint: null, keyterms: keyterms() });
@@ -145,6 +248,7 @@ api.get('/demand', (req, res) => res.json(unmetDemand(Number(req.query.days) || 
 
 api.post('/reset', (_req, res) => {
   sessions.clear();
+  resetCallbacks();
   store.reset();
   store.emitEvent('reset', {});
   res.json({ ok: true });

@@ -87,3 +87,33 @@ table { width: 100%; border-collapse: collapse; } th { text-align: left; font-si
 .wa { border-radius: 12px; overflow: hidden; text-align: left; border: 1px solid var(--line); } .wa-head { background: #075e54; color: #fff; padding: 8px 12px; display: flex; gap: 10px; align-items: center; } .wa-head small { display: block; color: #bfe3dc; } .wa-avatar { width: 32px; height: 32px; border-radius: 50%; background: #25d366; display: grid; place-content: center; font-weight: 700; font-size: 12px; }
 .wa-body { background: #ece5dd; padding: 12px; } .wa-bubble { background: #dcf8c6; color: #1b1b1b; padding: 8px 10px 18px; border-radius: 8px; position: relative; font-size: 14px; } .wa-time { position: absolute; right: 8px; bottom: 3px; font-size: 11px; color: #667; }
 @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } .bars li { grid-template-columns: 1fr; } .page { padding: 14px 12px; } }
+
+/* owner inboxes */
+.tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 14px 0; }
+.tabs button.on { outline: 2px solid currentColor; font-weight: 600; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 6px 0; }
+.reply textarea, .draft textarea, .panel > textarea { width: 100%; box-sizing: border-box; font: inherit; padding: 8px; }
+.draft { margin-top: 8px; padding: 8px; border: 1px dashed #9ca3af; border-radius: 8px; }
+.question { font-size: 1.05em; font-weight: 600; }
+.sent-reply { margin: 4px 0; }
+.list li.done { opacity: .65; }
+.list li.note { display: flex; justify-content: space-between; gap: 12px; align-items: center; }
+.wa-text { white-space: pre-wrap; word-break: break-word; font-family: inherit; margin: 4px 0; }
+.mic.sm { font-size: .9em; padding: 6px 12px; }
+.filebtn { cursor: pointer; border: 1px solid #9ca3af; border-radius: 8px; padding: 5px 12px; position: relative; }
+.filebtn input { width: 1px; height: 1px; opacity: 0; position: absolute; }
+.filebtn:focus-within { outline: 2px solid currentColor; }
+.scroll-x { overflow-x: auto; }
+
+/* caller: number field, WhatsApp images, incoming callback */
+.phone { position: relative; }
+.dial { overflow-y: auto; }
+.phone-field { display: flex; flex-direction: column; gap: 4px; width: 100%; max-width: 280px; text-align: left; }
+.phone-field input { font: inherit; padding: 10px; border-radius: 8px; border: 1px solid #9ca3af; }
+.wa-bubble { margin-bottom: 8px; }
+.wa-bubble img { display: block; width: 100%; max-width: 220px; border-radius: 6px; margin-bottom: 6px; }
+.incoming { position: absolute; inset: 0; z-index: 10; background: #0f172a; color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 24px; text-align: center; border-radius: inherit; }
+.incoming .actions { display: flex; gap: 12px; }
+.transcript > *, .dial > * { flex-shrink: 0; } /* cards and previews scroll instead of being squashed */
+.owner a, .phone a { color: #fb923c; }
+.owner .list { max-height: none; }

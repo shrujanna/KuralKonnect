@@ -1,5 +1,6 @@
 import { EventEmitter } from 'node:events';
 import { config } from '../config.js';
+import { splitNotes, topicsOf, readNotes, writeNotes } from './shopNotes.js';
 import { PRODUCTS, LOCALITIES, SHOP, buildSlots, buildDemandHistory } from './seed.js';
 
 let counter = 1000;
@@ -24,6 +25,7 @@ export class Store extends EventEmitter {
     this.messages = [];
     this.demand = buildDemandHistory();
     this.pendingChanges = new Map();
+    this.shopNotes = this.notesFile ? readNotes(this.notesFile) : [];
   }
 
   product(id) { return this.products.find((p) => p.id === id); }
@@ -40,6 +42,28 @@ export class Store extends EventEmitter {
 
   addMessage(m) { this.messages.unshift(m); this.emitEvent('message.queued', m); }
   addDemand(d) { this.demand.push(d); this.emitEvent('demand.updated', {}); }
+
+  updateMessage(m) { this.emitEvent('message.updated', m); }
+
+  // ---- owner-approved shop details (saved to disk once persistNotes() has been called) ----
+  persistNotes(file) { this.notesFile = file; this.shopNotes = readNotes(file); }
+  notesChanged() {
+    if (this.notesFile) writeNotes(this.notesFile, this.shopNotes);
+    this.emitEvent('notes.updated', this.shopNotes);
+  }
+  addNotes(text, lang = null) {
+    const added = splitNotes(text).map((t) => ({ id: `NOTE-${Date.now().toString(36)}-${nextId('n')}`, text: t, lang, topics: topicsOf(t), ts: Date.now() }));
+    this.shopNotes.push(...added);
+    this.notesChanged();
+    return added;
+  }
+  removeNote(id) {
+    const before = this.shopNotes.length;
+    this.shopNotes = this.shopNotes.filter((n) => n.id !== id);
+    if (this.shopNotes.length === before) return false;
+    this.notesChanged();
+    return true;
+  }
 
   inventoryChanged(ids) {
     this.emitEvent('inventory.updated', ids.map((id) => this.product(id)));

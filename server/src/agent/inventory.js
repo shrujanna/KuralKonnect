@@ -3,7 +3,7 @@ import { store, nextId } from '../state/store.js';
 import { isoDate, SLOT_WINDOWS } from '../state/seed.js';
 import { LANGS } from './langs.js';
 
-export const avail = (p) => p.stock - p.reserved;
+export const avail = (p) => Math.max(0, p.stock - p.reserved);
 export const groupOf = (p) => (['sofa', 'bed', 'wardrobe'].includes(p.category) ? p.category : 'others');
 
 /** Two closest in-stock alternatives: same group, nearest price. */
@@ -50,6 +50,23 @@ export function resolveDate(value, now = new Date()) {
   return null;
 }
 
+/** Owner-given restock date, only while it is still today or later. */
+export function restockDate(p, now = new Date()) {
+  return p.restockDate && p.restockDate >= isoDate(now) ? p.restockDate : null;
+}
+
+export function dateText(iso, langCode) {
+  return new Date(`${iso}T00:00:00`).toLocaleDateString(langCode === 'od-IN' ? 'or-IN' : langCode, { day: 'numeric', month: 'long', numberingSystem: 'latn' });
+}
+
+/** In-stock items for a catalog: the category's group if it has any, otherwise everything. */
+export function catalogItems(category = null, n = 5) {
+  const inStock = store.products.filter((p) => avail(p) > 0);
+  const same = inStock.filter((p) => p.category === category);
+  const group = same.length ? same : category ? inStock.filter((p) => groupOf(p) === groupOf({ category })) : [];
+  return (group.length ? group : inStock).slice(0, n);
+}
+
 export function openSlots() { return store.slots.filter((s) => s.booked < s.capacity); }
 
 /**
@@ -81,12 +98,13 @@ export function release(p, qty, slot) {
   if (slot) slot.booked = Math.max(0, slot.booked - 1);
 }
 
-export function createOrder({ callId, callerName, product, qty, locality, slot, lang }) {
+export function createOrder({ callId, callerName, phone = null, product, qty, locality, slot, lang }) {
   const charge = locality.charge;
   const order = {
     id: nextId('ORD'),
     callId,
     callerName,
+    phone,
     lang,
     items: [{ productId: product.id, name: product.name, qty, price: product.price }],
     locality: locality.name,
