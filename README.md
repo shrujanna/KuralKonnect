@@ -7,9 +7,10 @@ Design: `design.md` · Build plan: `implementation.md` · Status: `progress.md`.
 
 ```bash
 npm install
-cp .env.example .env      # add SARVAM_API_KEY, GEMINI_API_KEY (and optionally GROQ_API_KEY)
 npm run dev               # server :3001 (images also on :3002), web :5173
 ```
+
+For the fully simulated demo, run `npm run demo` instead. It forces mock providers even if `.env` contains real keys, and leaves WhatsApp simulated. On `/caller`, use the demo number `98765 43210`; it is only used as an in-app identifier. Type into the chat box instead of speaking. No provider accounts or personal phone number are needed.
 
 - Owner dashboard: http://localhost:5173/owner (setup at `/setup`)
 - Caller (phone-style) screen: http://localhost:5173/caller. Open it in a second tab, or on a phone (the mic needs HTTPS or localhost).

@@ -2,6 +2,8 @@
 
 Last updated: 2026-11-29 (update 6). Status: **owner follow-up features built; 38 tests pass in mock mode; both screens clicked through in headless Chrome in mock mode (last run before the model-name fix). Gemini, Groq and Sarvam adapters tested live on small samples. Twilio trial delivers its sample template but rejects the app's own text, so the app's WhatsApp messages stay simulated. NOT yet verified: a full spoken call with a real microphone and speakers.** Work is on branch `mock_implement`.
 
+Tan: Added `npm run demo` to start the app with mock providers forced on, and documented the simulated demo flow using `98765 43210` as an in-app-only caller number. No personal number or provider account is needed; WhatsApp stays simulated.
+
 Legend: `[ ]` todo, `[~]` in progress, `[x]` done.
 
 ## Decisions made
