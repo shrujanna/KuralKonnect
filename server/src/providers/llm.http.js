@@ -15,7 +15,8 @@ export async function geminiJSON({ system, user }) {
     body: JSON.stringify({
       systemInstruction: { parts: [{ text: system }] },
       contents: [{ role: 'user', parts: [{ text: user }] }],
-      generationConfig: { responseMimeType: 'application/json', temperature: 0.1, thinkingConfig: { thinkingBudget: 0 } },
+      // Keep thinking to a minimum for latency. Gemini 2.x takes a budget; later models take a level and reject budget 0.
+      generationConfig: { responseMimeType: 'application/json', temperature: 0.1, thinkingConfig: /gemini-2\./.test(config.models.gemini) ? { thinkingBudget: 0 } : { thinkingLevel: 'minimal' } },
     }),
     signal: AbortSignal.timeout(15000),
   });

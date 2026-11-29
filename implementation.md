@@ -2,6 +2,8 @@
 
 Read `design.md` first. This file is the build plan: structure, contracts, and phased steps. Update `progress.md` as each step finishes.
 
+> **Status (2026-11-29):** sections 1-8 are the original plan and differ from the code in places. For what is actually built, read sections 9 (owner follow-up), 10 (as built) and 11 (live testing). `progress.md` has the checklist.
+
 ## 1. Repo layout
 
 ```
@@ -174,4 +176,31 @@ Each phase ends with something runnable. Tick items in `progress.md`.
 - REST as built: `GET /api/state` serves the snapshot (instead of separate settings/inventory/orders/needs GETs). New: `POST /api/orders/:id/approve {payment: agent|owner}`, `POST /api/needs-you/:id/draft|reply`, `GET/POST /api/shop-notes`, `DELETE /api/shop-notes/:id`, `POST /api/owner/transcribe`, `PUT /api/inventory/:id/restock`.
 - `web/src/lib/voice.js` cuts long recordings and audio files into 25 s clips (Sarvam's limit is 30 s).
 - Utterance audio is uploaded over HTTP, not the WebSocket.
+- A callback also sends the reply as a WhatsApp copy at once. The question is done if the call was answered or the copy has not failed.
+
+## 10. As built (where it differs from sections 1-8)
+
+**Layout**
+- `server/src/providers/`: `index.js`, `llm.http.js` (Gemini and Groq), `sender.js`, `stt.sarvam.js`, `stt.mock.js`, `tts.sarvam.js`, `tts.mock.js`. The rule-based parser is `agent/nlu.mock.js`.
+- `server/src/agent/`: also `templates.js`, `templates.followup.js`, `summaries.js` (no Wispr provider), `phone.js`, `translate.js`.
+- `server/src/media/images.js`, `server/src/state/shopNotes.js`, `server/src/ws/callbacks.js`.
+- `web/src/lib/`: `ws.js`, `audio.js` (mic, voice detection and synthetic noise), `voice.js`, `langs.js`.
+- `web/src/caller/`: `CallerScreen`, `Cards`, `IncomingCall`, `useCustomerPhone`.
+- `web/src/owner/`: `OwnerScreen`, `Questions`, `Bookings`, `Summaries`, `ShopDetails`, `Voice`, `shared`, `useOwner`.
+
+**Behaviour**
+- Environment variables: `.env.example` is the current list (models, Twilio, media port and URL, demo payment details). There is no `WISPR_API_KEY`.
+- Default models: `gemini-3.5-flash-lite`, then `openai/gpt-oss-120b`, then rules. Model names get retired; if calls return 404, list the models for your key and set `GEMINI_MODEL` / `GROQ_MODEL`.
+- NLU output is validated by hand-written code (no zod or ajv). Replies are fixed templates; the LLM never writes live replies. It does write summaries (number check, template fallback) and translations (reviewed by the owner for replies, not for shop answers).
+- Noise is generated in the browser rather than played from a recorded loop.
+- There is no lint or format setup, and no standalone fact checker.
+
+## 11. Phase 11: Live testing and what is left
+
+Results are in `progress.md` (Phase 11).
+
+1. **Spoken call test:** real mic and speakers in Chrome with headphones; then Tamil, noise, silence, owner voice buttons and callback. Keep it short: each utterance is one STT call, and spoken replies use TTS calls.
+2. **WhatsApp:** the Twilio trial rejected free-form text (`21654 ContentSid Required`), while its sample template was delivered. The adapter sends free-form text and images, so real delivery is blocked. Options, none verified yet: keep it simulated; check Meta's WhatsApp Cloud API limits and add a sender adapter behind `providers/sender.js`; or upgrade Twilio after confirming it supports these messages (templates or sender approval may be needed). With Twilio configured on the trial, sends show as failed; to simulate, start the server with `TWILIO_ACCOUNT_SID` empty.
+3. **Latency:** time complete spoken turns.
+4. **Phase 9 remainder:** multi-language call suite, fact checker, native-speaker review.
 

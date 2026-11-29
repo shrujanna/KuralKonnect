@@ -1,6 +1,6 @@
 # KuralKonnect: Progress
 
-Last updated: 2026-11-29 (update 4). Status: **owner follow-up features built; 38 tests pass; both screens clicked through in headless Chrome in mock mode (typed calls; mic buttons with a fake microphone and intercepted speech requests). NOT yet verified: real microphone and speakers, real Sarvam / Gemini / Groq calls, real Twilio delivery.** Work is on branch `impl`.
+Last updated: 2026-11-29 (update 6). Status: **owner follow-up features built; 38 tests pass in mock mode; both screens clicked through in headless Chrome in mock mode (last run before the model-name fix). Gemini, Groq and Sarvam adapters tested live on small samples. Twilio trial delivers its sample template but rejects the app's own text, so the app's WhatsApp messages stay simulated. NOT yet verified: a full spoken call with a real microphone and speakers.** Work is on branch `mock_implement`.
 
 Legend: `[ ]` todo, `[~]` in progress, `[x]` done.
 
@@ -20,7 +20,8 @@ Legend: `[ ]` todo, `[~]` in progress, `[x]` done.
 - [ ] **Stock rule:** reserve stock when the order is created (my default), or only when the owner approves?
 - [ ] **Wispr Flow:** is there an API access for you, or should we use the LLM for summaries from the start?
 - [ ] **Language depth:** are native-speaker reviewers available for reply templates in all 11 languages, or do we ship Hindi/English/Kannada/Tamil/Telugu/Bengali first and the rest as basic templates?
-- [ ] **Gemini/Groq model names:** which exact models do you want (e.g. Gemini Flash version, which Groq model)? I'll default to the latest Flash and a Llama/Qwen option.
+- [x] **Gemini/Groq models:** `gemini-3.5-flash-lite` and `openai/gpt-oss-120b` (the earlier defaults returned 404 for these keys).
+- [ ] **WhatsApp provider:** keep it simulated, check Meta's WhatsApp Cloud API, or upgrade Twilio?
 - [ ] **Demo hardware:** is the demo on a laptop plus a phone browser (needs HTTPS for mic access on the phone), or laptop-only?
 
 ## Phase 0: Scaffold
@@ -54,7 +55,8 @@ Legend: `[ ]` todo, `[~]` in progress, `[x]` done.
 - [x] Bulbul TTS adapter
 - [x] Gemini NLU adapter
 - [x] Groq NLU adapter + fallback wrapper
-- [~] Latency and accuracy script written (`server/scripts/pipeline.mjs`); needs to be run with real keys and sample audio
+- [x] Live checks of the Gemini, Groq and Sarvam adapters on small samples (see Phase 11)
+- [~] `server/scripts/pipeline.mjs` has not been run; no complete spoken turn has been timed
 
 ## Phase 4: Caller experience
 - [x] WebSocket hub
@@ -94,22 +96,36 @@ Legend: `[ ]` todo, `[~]` in progress, `[x]` done.
 ## Phase 9: Hardening and demo
 - [ ] Multi-language scripted call suite (Hinglish, Kanglish, Tanglish, Bengali, others)
 - [ ] Zero-wrong-facts check across all suites
-- [~] Provider failure handling implemented (retry, Gemini > Groq > rules, TTS falls back to browser voice); not demoed with real keys
+- [~] Provider failure handling implemented (retry, Gemini > Groq > rules, TTS falls back to browser voice); the fallback chain has not been demoed live
 - [ ] Latency pass
 - [x] README with demo script and setup
 - [ ] Native-speaker template review
 
 ## Phase 10: Owner follow-up
-- [x] Caller WhatsApp number; call details to the customer after every call
+- [x] Caller WhatsApp number; call details to the customer after every call (shown in the app; real delivery blocked, see Phase 11)
 - [x] Shop details by voice / file / text, used for general questions
-- [x] Questions inbox; owner reply with translation review; WhatsApp or simulated callback
+- [x] Questions inbox; owner reply with translation review; WhatsApp, or simulated callback with a WhatsApp copy
 - [x] Restock dates; catalog on request with images
 - [x] Booking approval with payment choice; demo UPI ID and sample QR
-- [x] Questions / Bookings / Summaries inboxes
-- [~] Twilio sandbox adapter: tested against a fake only; needs a real send
-- [ ] Voice, translation and note selection with real keys
+- [x] Questions / Bookings / Summaries inboxes (owner view stays in the app)
+- [x] Twilio adapter and separate media-only port, tested against a fake Twilio
 - [ ] Native-speaker review of the new phrases (all 11 languages are machine-drafted)
 - [ ] Future scope: payment confirmation to owner and customer; real outbound calls
+
+## Phase 11: Live testing (2026-11-29)
+Small samples only, to save Sarvam and Twilio allowance. Not an accuracy benchmark.
+
+- [x] Local `.env` filled (not committed); ngrok tunnel to the media port: a product image loaded publicly, and the checked app and API paths returned 404
+- [x] Fixed retired default models (404 for both). Gemini 3 now gets `thinkingLevel: minimal`; it rejected `thinkingBudget: 0`. `gemini-3.8-flash` timed out in two tries
+- [x] Gemini `gemini-3.5-flash-lite`: 9/9 checks (6 caller requests, 1 owner stock/restock update, 1 Kannada translation, 1 Hindi customer summary), about 0.9-1.8 s each. Translation and summary were checked automatically for script and numbers, not by a native speaker
+- [x] Groq `openai/gpt-oss-120b`: 8/9 of the same checks; one was rate limited (429, 8,000 tokens per minute), so it is a limited backup
+- [x] Sarvam: 3 Bulbul clips and 3 Saaras transcripts. Hindi and Kannada matched apart from capitalisation; TTS about 0.6-1.1 s, STT about 0.3-1.6 s
+- [ ] **Known issue:** one short generated Tamil clip was transcribed as Malayalam with 0.997 language probability, so the low-confidence check would not catch it. Test with a real speaker
+- [x] Twilio trial: login works; the console's sample template (a fixed appointment reminder) was marked delivered
+- [ ] **Blocked:** the app's custom text was rejected (`21654 ContentSid Required`); image and QR were not attempted. Developer reports (not official docs) say trial accounts only allow templates. The trial also refused to show the template's contents
+- [ ] Full spoken call with real mic and speakers; owner voice buttons and callback with real audio; noise and silence
+- [ ] Voice shop details, answer selection and owner reply by voice inside the running app with real keys
+- [ ] Reset the Twilio Auth Token and ngrok token after testing (both were shared in chat)
 
 ## Fixed in update 4
 - A question asked at the name step was saved as the name
@@ -120,6 +136,8 @@ Legend: `[ ]` todo, `[~]` in progress, `[x]` done.
 - Short English turns flipped the reply language
 
 ## Per-language status
+Boxes stay unticked until reviewed or tested with real speakers. Generated-audio samples so far: Hindi and Kannada transcribed correctly, Tamil did not (Phase 11).
+
 | Language | Templates | Numbers | Tested with audio |
 |---|---|---|---|
 | Hindi | [ ] | [ ] | [ ] |
@@ -141,3 +159,4 @@ Legend: `[ ]` todo, `[~]` in progress, `[x]` done.
 - 2026-11-27 (update 3): Ran the whole flow against the real server over HTTP + WebSocket (call, booking, approval, follow-up message, owner voice-text update, Confirm, Hindi owner summary, demand panel data, owner live events). Found and fixed: owner update split "24,000" at the comma and lost the product for the price clause. Added a regression test (20 pass). Wrote README with run steps and demo script and `server/scripts/pipeline.mjs`. **Could not verify in Chrome** (extension not connected), so the React screens have only been built, not clicked through. **Known gaps:** template wording for non-Hindi/English languages is machine-drafted and needs native review; numbers are spoken as words only in Hindi/English (others rely on Bulbul preprocessing); no real-audio accuracy numbers yet; stale-stock call summaries are frozen at call end.
 - 2026-11-29 (update 4): Added the owner follow-up features (design §13), fixed the bugs listed above, added feature, API/WebSocket and Twilio-adapter tests, and ran a browser check.
 - 2026-11-29 (update 5): Callbacks now also send the reply as a WhatsApp copy, whether or not the call connects.
+- 2026-11-29 (update 6): Tested the live services on small samples, fixed the retired Gemini and Groq model names, and found that the Twilio trial rejects the app's custom WhatsApp text (Phase 11). All 38 mock tests pass after the fix.

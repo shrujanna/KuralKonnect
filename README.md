@@ -26,6 +26,8 @@ Wispr Flow's public API is speech-to-text, not summarisation, so call summaries 
 
 Without Twilio settings, every WhatsApp message is **simulated**: it shows in the dashboard and the caller screen's preview only.
 
+> **Trial limitation (tested 2026-11-29):** a Twilio trial delivered its own sample template but rejected this app's custom text (`21654 ContentSid Required`). The steps below have not delivered an app message. For a demo, leave the Twilio settings empty so messages are simulated.
+
 1. Create a Twilio account and open the WhatsApp sandbox in its console.
 2. Each receiving phone sends the sandbox join code. Joining lapses after 3 days.
 3. Shortly before a demo, send any message from each phone to the sandbox number. Free-form messages and images only work for 24 hours after the customer's last message.

@@ -12,8 +12,8 @@ export const config = {
     groq: env.GROQ_API_KEY || '',
   },
   models: {
-    gemini: env.GEMINI_MODEL || 'gemini-2.5-flash',
-    groq: env.GROQ_MODEL || 'llama-3.3-70b-versatile',
+    gemini: env.GEMINI_MODEL || 'gemini-3.5-flash-lite',
+    groq: env.GROQ_MODEL || 'openai/gpt-oss-120b',
     sttModel: env.SARVAM_STT_MODEL || 'saaras:v4',
     ttsModel: env.SARVAM_TTS_MODEL || 'bulbul:v3',
     ttsSpeaker: env.SARVAM_TTS_SPEAKER || 'shubh',
