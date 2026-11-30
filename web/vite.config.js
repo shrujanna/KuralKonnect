@@ -7,10 +7,6 @@ export default defineConfig({
   server: {
     port: 5173,
     host: true,
-    proxy: {
-      '/api': api,
-      '/media': api,
-      '/ws': { target: api.replace('http', 'ws'), ws: true },
-    },
+    proxy: { '/api': api },
   },
 });

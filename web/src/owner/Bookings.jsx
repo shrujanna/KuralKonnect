@@ -6,7 +6,7 @@ import { MessageStatus, time } from './shared.jsx';
 function Decide({ order, t }) {
   const [choosing, setChoosing] = useState(false);
   const [busy, setBusy] = useState(false);
-  const act = async (what, body) => { setBusy(true); try { await api(`/orders/${order.id}/${what}`, { method: 'POST', body }); } finally { setBusy(false); } };
+  const act = async (what, body) => { setBusy(true); try { await api(`/owner/orders/${order.id}/${what}`, { method: 'POST', body }); } finally { setBusy(false); } };
   if (choosing) {
     return (
       <div className="actions" role="group" aria-label={t('Who handles payment?')}>

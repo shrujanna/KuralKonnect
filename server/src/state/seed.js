@@ -67,18 +67,23 @@ export function isoDate(d) {
   return `${y}-${m}-${day}`;
 }
 
-/** Next 3 days x 2 windows. Tomorrow 10 AM to 1 PM is full. */
-export function buildSlots(now = new Date()) {
+/** Next 3 days x 2 windows. In the demo shop, tomorrow 10 AM to 1 PM is full. */
+export function buildSlots(now = new Date(), { firstFull = true } = {}) {
   const slots = [];
   for (let i = 1; i <= 3; i++) {
     const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i);
     for (const w of SLOT_WINDOWS) {
       const capacity = 3;
-      const full = i === 1 && w.key === 'am';
+      const full = firstFull && i === 1 && w.key === 'am';
       slots.push({ id: `${isoDate(d)}-${w.key}`, date: isoDate(d), window: w.key, label: w.label, capacity, booked: full ? capacity : 0 });
     }
   }
   return slots;
+}
+
+/** Drop past days and add new ones, keeping bookings already made on days that remain. */
+export function rollSlots(saved = [], now = new Date()) {
+  return buildSlots(now, { firstFull: false }).map((s) => saved.find((x) => x.id === s.id) || s);
 }
 
 /** Synthetic call history so the unmet-demand panel isn't empty in a demo. */

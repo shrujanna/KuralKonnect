@@ -96,7 +96,8 @@ export function matchProduct(products, { phrase = '', colour = '', raw = '' } = 
   const run = (q) => {
     const cats = categoryIn(q);
     const cols = colourIn(q);
-    const unknownColour = q.tokens.find((t) => GENERIC_COLOURS.has(t)) || null;
+    const stocked = (t) => products.some((p) => [p.colour, ...(COLOUR_WORDS[p.colour] || [])].some((w) => norm(w) === t));
+    const unknownColour = q.tokens.find((t) => GENERIC_COLOURS.has(t) && !stocked(t)) || null;
     const scored = products.map((p) => {
       let s = 0;
       const catWords = CATEGORY_WORDS[p.category] || [];

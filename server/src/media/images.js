@@ -1,13 +1,8 @@
 // Images sent over WhatsApp: product pictures (real photo if present, else a labelled placeholder) and a sample QR.
-import fs from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import express from 'express';
+
 import QRCode from 'qrcode';
 import { PNG } from 'pngjs';
 import { store } from '../state/store.js';
-
-const PHOTO_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../assets/products');
 
 // 5x7 bitmap font, just enough for product names and prices.
 const FONT = {
@@ -67,27 +62,7 @@ export function placeholderPng(product) {
 }
 
 /** Deliberately plain text, not a upi:// link, so nobody can pay by scanning the demo QR. */
-export const sampleQrText = (orderId) => `SAMPLE ONLY. NOT A PAYMENT QR. Sharma Furniture demo order ${orderId}.`;
+export const sampleQrText = (orderId) => `SAMPLE ONLY. NOT A PAYMENT QR. ${store.shop.name} demo order ${orderId}.`;
 
 export const productImagePath = (id) => `/media/product/${id}.png`;
-export const qrImagePath = (orderId) => `/media/qr/${orderId}.png`;
-
-/** The only routes that are safe to expose through a public tunnel. */
-export function mediaRouter() {
-  const r = express.Router();
-  r.get('/media/product/:file', (req, res) => {
-    const product = store.product(req.params.file.replace(/\.png$/, ''));
-    if (!product) return res.sendStatus(404);
-    for (const ext of ['png', 'jpg', 'jpeg']) {
-      const photo = path.join(PHOTO_DIR, `${product.id}.${ext}`);
-      if (fs.existsSync(photo)) return res.sendFile(photo);
-    }
-    return res.type('png').send(placeholderPng(product));
-  });
-  r.get('/media/qr/:file', async (req, res) => {
-    const order = store.orders.find((o) => `${o.id}.png` === req.params.file);
-    if (!order) return res.sendStatus(404);
-    return res.type('png').send(await QRCode.toBuffer(sampleQrText(order.id), { width: 480, margin: 3 }));
-  });
-  return r;
-}
+export const qrImagePath = (orderId) => `/api/shops/${store.shop.id}/qr/${orderId}.png`;

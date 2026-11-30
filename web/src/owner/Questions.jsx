@@ -16,13 +16,13 @@ function Reply({ need, inApp = false, t = (s) => s, voiceDraft, onVoiceNeed }) {
 
   async function prepare() {
     setBusy(true); setMsg('');
-    try { setDraft(await api(`/needs-you/${need.id}/draft`, { method: 'POST', body: { text: said } })); } catch { setMsg('Could not prepare the message.'); }
+    try { setDraft(await api(`/owner/needs-you/${need.id}/draft`, { method: 'POST', body: { text: said } })); } catch { setMsg('Could not prepare the message.'); }
     setBusy(false);
   }
   async function send(channel) {
     setBusy(true); setMsg('');
     try {
-      await api(`/needs-you/${need.id}/reply`, { method: 'POST', body: { text: draft.draft, channel } });
+      await api(`/owner/needs-you/${need.id}/reply`, { method: 'POST', body: { text: draft.draft, channel } });
       setSaid(''); setDraft(null);
     } catch { setMsg(inApp ? 'Could not send. This conversation may have ended.' : 'Could not send. A call may already be ringing.'); }
     setBusy(false);
@@ -91,8 +91,8 @@ export default function Questions({ needs, calls, voiceOn, flash, t = (s) => s, 
               ))}
               {n.status === 'open' && (
                 <>
-                  {(n.phone || (['chat', 'call'].includes(n.channel) && call?.status === 'active')) && <Reply need={n} inApp={!n.phone} t={t} voiceDraft={voiceDraft?.needId === n.id ? voiceDraft : null} onVoiceNeed={onVoiceNeed} />}
-                  <div className="actions"><button type="button" className="sm" onClick={() => api(`/needs-you/${n.id}/done`, { method: 'POST' })}>{t('Mark done')}</button></div>
+                  {(n.phone || n.channel === 'chat' || (n.channel === 'call' && call?.status === 'active')) && <Reply need={n} inApp={!n.phone} t={t} voiceDraft={voiceDraft?.needId === n.id ? voiceDraft : null} onVoiceNeed={onVoiceNeed} />}
+                  <div className="actions"><button type="button" className="sm" onClick={() => api(`/owner/needs-you/${n.id}/done`, { method: 'POST' })}>{t('Mark done')}</button></div>
                 </>
               )}
             </li>

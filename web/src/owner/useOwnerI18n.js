@@ -1,3 +1,4 @@
+import { authFetch } from '../lib/ws.js';
 import { useCallback, useEffect, useState } from 'react';
 
 // Visible interface copy is translated as one batch. Customer/shop entered content stays original.
@@ -80,7 +81,7 @@ export function useOwnerI18n() {
       if (cached && OWNER_UI_COPY.every((s) => typeof cached[s] === 'string')) { setMap(cached); setLoading(false); return undefined; }
     } catch { /* stale cache */ }
     setLoading(true);
-    fetch('/api/ui-translations', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ lang, strings:UNIQUE_COPY }) })
+    authFetch('/api/owner/ui-translations', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ lang, strings:UNIQUE_COPY }) })
       .then(async (r) => { const j = await r.json(); if (!r.ok) throw new Error(j.error || 'Translation unavailable'); return j; })
       .then((j) => {
         if (!active) return;

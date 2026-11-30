@@ -2,6 +2,7 @@
 // speech-to-text only, so it can't summarise); numbers are verified against the facts, else template.
 import { moneyDisplay } from './numbers.js';
 import { LANGS } from './langs.js';
+import { withShopName } from './replies.js';
 
 export const SUMMARY_SYSTEM = (lang, audience) => `You write short ${audience === 'caller' ? 'WhatsApp messages to a shop customer' : 'summaries for a shop owner'} in ${LANGS[lang]?.name || 'English'} (${lang}).
 Use ONLY the facts in the provided JSON. Never add prices, stock counts, dates, discounts or promises that are not in the JSON. Keep product names and ₹ amounts exactly as given. ${audience === 'caller'
@@ -30,7 +31,7 @@ export function templateSummary(facts, lang, audience) {
   const hi = lang === 'hi-IN';
   if (facts.note) return facts.note;
   if (audience === 'caller') {
-    const lines = [hi ? 'नमस्ते! Sharma Furniture की ओर से summary:' : 'Hello! Summary from Sharma Furniture:'];
+    const lines = [withShopName(hi ? 'नमस्ते! Sharma Furniture की ओर से summary:' : 'Hello! Summary from Sharma Furniture:')];
     facts.products.forEach((p) => lines.push(productLine(p, lang)));
     if (facts.delivery) {
       const d = facts.delivery;

@@ -10,8 +10,8 @@ import OwnerAccess from './OwnerAccess.jsx';
 export default function App() {
   return (
     <Routes>
-      <Route path="/caller" element={<CallerScreen />} />
-      <Route path="/chat" element={<ChatScreen />} />
+      <Route path="/call/:shop" element={<CallerScreen />} />
+      <Route path="/chat/:shop" element={<ChatScreen />} />
       <Route path="/customer" element={<CustomerDirectory />} />
       <Route path="/" element={<EntryPage />} />
       <Route
@@ -21,7 +21,7 @@ export default function App() {
             <Routes>
               <Route path="/setup" element={<OwnerAccess><SetupForm /></OwnerAccess>} />
               <Route path="/owner" element={<OwnerAccess><OwnerScreen /></OwnerAccess>} />
-              <Route path="*" element={<Navigate to="/" replace />} />
+              <Route path="*" element={<Navigate to="/customer" replace />} />
             </Routes>
           </div>
         }

@@ -2,6 +2,10 @@
 // speech = prices in words (TTS); display = "₹24,000" for the screen.
 import { LANGS } from './langs.js';
 import { moneySpeech, moneyDisplay } from './numbers.js';
+import { store } from '../state/store.js';
+
+// The reply templates are written with the demo shop's name; each shop's own name replaces it.
+export const withShopName = (s) => s.replaceAll('Sharma Furniture', () => store.shop.name);
 
 const MONEY_KEYS = new Set(['price', 'price1', 'price2', 'total', 'charge']);
 
@@ -30,7 +34,7 @@ export function render(langCode, key, vars = {}, mode = 'display') {
   }
   const tpl = T[key] ?? LANGS['en-IN'].T[key];
   if (!tpl) throw new Error(`Missing template: ${key}`);
-  return fill(tpl, v, lang, mode);
+  return fill(withShopName(tpl), v, lang, mode);
 }
 
 export function say(langCode, key, vars = {}) {

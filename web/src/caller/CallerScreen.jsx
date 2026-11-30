@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { connect, api } from '../lib/ws.js';
+import { Link, useParams } from 'react-router-dom';
+import { openConversation, api } from '../lib/ws.js';
 import { openMic, createPlayer } from '../lib/audio.js';
 import { badge } from '../lib/langs.js';
 import { ProductCard, ReadbackCard, OrderCard, PaymentCard } from './Cards.jsx';
@@ -40,10 +40,19 @@ export default function CallerScreen() {
   const [endStatus, setEndStatus] = useState(null);
 
   const ws = useRef(null); const mic = useRef(null); const player = useRef(null);
+  const silence = useRef([]); const promptSent = useRef(false); const settingsRef = useRef(null);
+  const { shop: shopId } = useParams();
+  const [info, setInfo] = useState(null);
+  const shopName = info?.shop.name || 'Shop';
+  useEffect(() => { api(`/shops/${shopId}`).then(setInfo).catch((e) => setError(e.message)); }, [shopId]);
   const callId = useRef(null); const closing = useRef(false); const scroller = useRef(null); const lastTyping = useRef(0);
   const agentBatch = useRef(false); const agentTurnFinished = useRef(false); const closeSent = useRef(false);
 
-  useEffect(() => () => cleanup(), []);
+  useEffect(() => {
+    const leave = () => ws.current?.endOnExit();
+    window.addEventListener('pagehide', leave);
+    return () => { window.removeEventListener('pagehide', leave); leave(); cleanup(); };
+  }, []);
   useEffect(() => {
     if (phase !== 'active') return undefined;
     const id = setInterval(() => setSecs((s) => s + 1), 1000);
@@ -52,11 +61,12 @@ export default function CallerScreen() {
   useEffect(() => { scroller.current?.scrollTo({ top: scroller.current.scrollHeight, behavior: 'smooth' }); }, [items, thinking]);
 
   function cleanup() {
-    player.current?.stop(); mic.current?.close(); ws.current?.close();
+    clearSilence(); player.current?.stop(); mic.current?.close(); ws.current?.close();
     mic.current = null; ws.current = null; player.current = null;
   }
 
-  const activity = (kind) => ws.current?.send({ type: 'caller.activity', kind });
+  // Any activity stops the silence clock; an abandoned clip or more typing restarts it.
+  const activity = (kind) => { if (kind === 'speaking') clearSilence(); else startSilence(); };
 
   async function startCall() {
     callId.current = null;
@@ -64,7 +74,8 @@ export default function CallerScreen() {
     setError(''); setItems([]); setSecs(0); setPhase('connecting'); setEndStatus(null); closing.current = false;
     let settings = null;
     let mockStt = false;
-    try { const state = await api('/state'); settings = state.settings; mockStt = state.providers.stt === 'mock'; } catch { /* server down handled below */ }
+    try { const state = await api(`/shops/${shopId}`); settings = state.settings; setProviders(state.providers); mockStt = state.providers.stt === 'mock'; } catch { /* server down handled below */ }
+    settingsRef.current = settings;
     const noiseOn = settings?.noiseDefault || noise;
     setNoise(noiseOn);
 
@@ -87,11 +98,9 @@ export default function CallerScreen() {
         onDiscard: () => activity('idle'),
         onUtterance: async (blob) => {
           if (!callId.current) return;
-          setThinking(true);
-          const fd = new FormData();
-          fd.append('audio', blob, 'utterance.webm');
-          fd.append('mime', blob.type);
-          try { await fetch(`/api/calls/${callId.current}/utterance`, { method: 'POST', body: fd }); } catch { setThinking(false); }
+          setThinking(true); clearSilence(); promptSent.current = false;
+          try { await ws.current.sendAudio(blob); } catch (e) { setError(e.message); startSilence(); }
+          setThinking(false);
         },
       });
       setMicOk(true);
@@ -99,12 +108,11 @@ export default function CallerScreen() {
       setMicOk(false); // mic blocked or unavailable: typing still works
     }
 
-    ws.current = connect('/ws?role=caller', {
-      onOpen: () => ws.current.send({ type: 'call.start', channel: 'call', simulated: true, startLang: settings?.callStartLang || settings?.startLang, noise: noiseOn }),
-      onClose: () => setPhase((p) => (p === 'active' || p === 'connecting' ? 'ended' : p)),
+    ws.current = openConversation(shopId, {
+      speak: () => true,
       onMessage: (m) => {
         const p = m.payload;
-        if (m.type === 'call.started') { callId.current = p.callId; setProviders(p.providers); setPhase('active'); }
+        if (m.type === 'call.started') { callId.current = ws.current.id; setPhase('active'); }
         else if (m.type === 'turn') {
           setItems((x) => [...x, { type: 'turn', t: p, k: p.id }]);
           if (p.who === 'agent') {
@@ -127,10 +135,23 @@ export default function CallerScreen() {
           finishAgentTurn();
           maybeEndCall();
         }
-        else if (m.type === 'call.ended') { setEndStatus(p); setPhase('ended'); mic.current?.close(); mic.current = null; setThinking(false); }
-        else if (m.type === 'error') { setError(p.message); setThinking(false); if (!callId.current) { cleanup(); setPhase('idle'); } }
+        else if (m.type === 'call.ended') { clearSilence(); setEndStatus(p); setPhase('ended'); mic.current?.close(); mic.current = null; setThinking(false); }
       },
     });
+    try { await ws.current.start({ channel: 'call', noise: noiseOn }); }
+    catch (e) { setError(e.message); cleanup(); setPhase('idle'); }
+  }
+
+  // The server can't keep timers between requests, so the browser watches for a silent caller.
+  function clearSilence() { silence.current.forEach(clearTimeout); silence.current = []; }
+  function startSilence() {
+    clearSilence();
+    if (closing.current) return;
+    const s = settingsRef.current || {};
+    silence.current = [
+      setTimeout(() => { promptSent.current = true; ws.current?.action('silencePrompt').catch(() => {}); }, s.silencePromptMs || 6000),
+      setTimeout(() => ws.current?.action('silenceEnd').catch(() => {}), s.silenceEndMs || 15000),
+    ];
   }
 
   function finishAgentTurn() {
@@ -140,31 +161,34 @@ export default function CallerScreen() {
     setTimeout(() => {
       if (!agentBatch.current && !player.current?.isBusy()) mic.current?.setListening(true);
     }, 650);
-    ws.current?.send({ type: 'agent.done' });
+    // The "are you there?" line must not restart the clock it came from.
+    if (promptSent.current) promptSent.current = false; else startSilence();
     maybeEndCall();
   }
 
   function maybeEndCall() {
     if (!closing.current || agentBatch.current || player.current?.isBusy() || closeSent.current) return;
     closeSent.current = true;
-    setTimeout(() => ws.current?.send({ type: 'call.end' }), 600);
+    clearSilence();
+    setTimeout(() => ws.current?.action('end'), 600);
   }
 
-  function endCall() { ws.current?.send({ type: 'call.end' }); player.current?.stop(); }
+  function endCall() { clearSilence(); ws.current?.action('end'); player.current?.stop(); }
 
   async function sendText(e) {
     e.preventDefault();
     if (speaking) return;
     const v = text.trim();
     if (!v || !callId.current) return;
-    setText(''); setThinking(true);
-    await fetch(`/api/calls/${callId.current}/text`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: v }) });
+    setText(''); setThinking(true); clearSilence(); promptSent.current = false;
+    try { await ws.current.sendText(v); } catch (e2) { setError(e2.message); }
+    setThinking(false);
   }
 
   function toggleNoise() {
     const on = !noise;
     setNoise(on); mic.current?.setNoise(on);
-    ws.current?.send({ type: 'noise.toggle', on });
+    ws.current?.action('noise', { on }).catch(() => {});
   }
 
   const active = phase === 'active';
@@ -172,9 +196,9 @@ export default function CallerScreen() {
   return (
     <main className="messenger call-messenger">
       <header className="messenger-head">
-        <Link to="/chat" className="chat-back" aria-label="Back to chat">‹</Link>
-        <div className="chat-avatar">SF</div>
-        <div className="chat-contact"><b>Sharma Furniture</b><small>Indiranagar, Bengaluru · simulated call</small></div>
+        <Link to={`/chat/${shopId}`} className="chat-back" aria-label="Back to chat">‹</Link>
+        <div className="chat-avatar">{shopName.slice(0, 2).toUpperCase()}</div>
+        <div className="chat-contact"><b>{shopName}</b><small>{info ? `${info.shop.area}, ${info.shop.city} · ` : ''}simulated call</small></div>
         {active && <div className="call-live" aria-label="Call duration"><span className="dot" /> {fmt(secs)}</div>}
       </header>
 
@@ -185,7 +209,7 @@ export default function CallerScreen() {
               <b>{phase === 'connecting' ? 'Connecting…' : 'Talk with the shop'}</b>
               <span>Start a simulated browser call. Speak in Hindi, Kannada, Tamil, Telugu, Bengali, Malayalam, Marathi, Gujarati, Punjabi, Odia, or English.</span>
               <button className="start-call" onClick={startCall} disabled={phase === 'connecting'}>
-                {phase === 'connecting' ? 'Connecting…' : '☎　Call Sharma Furniture'}
+                {phase === 'connecting' ? 'Connecting…' : `☎　Call ${shopName}`}
               </button>
               <small>No phone number is used. Allow microphone access when prompted.</small>
             </div>

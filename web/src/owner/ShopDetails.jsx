@@ -30,7 +30,7 @@ export default function ShopDetails({ notes, voiceOn, t = (s) => s, voiceDraft }
 
   async function save() {
     setErr('');
-    try { await api('/shop-notes', { method: 'POST', body: { text: draft, lang } }); setDraft(''); setLang(null); } catch { setErr(t('Could not save.')); }
+    try { await api('/owner/shop-notes', { method: 'POST', body: { text: draft, lang } }); setDraft(''); setLang(null); } catch { setErr(t('Could not save.')); }
   }
 
   return (
@@ -48,7 +48,7 @@ export default function ShopDetails({ notes, voiceOn, t = (s) => s, voiceDraft }
         {notes.map((n) => (
           <li key={n.id} className="note">
             <span>{n.text}</span>
-            <button type="button" className="sm" onClick={() => api(`/shop-notes/${n.id}`, { method: 'DELETE' })}>{t('Remove')}</button>
+            <button type="button" className="sm" onClick={() => api(`/owner/shop-notes/${n.id}`, { method: 'DELETE' })}>{t('Remove')}</button>
           </li>
         ))}
       </ul>

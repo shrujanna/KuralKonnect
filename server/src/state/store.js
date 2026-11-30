@@ -1,77 +1,75 @@
+// One Store holds one shop's data. A request runs inside runInStore(), so `store` below
+// always means "the shop this request is about". Outside a request (tests) it is a default demo store.
 import { EventEmitter } from 'node:events';
-import fs from 'node:fs';
-import path from 'node:path';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { config } from '../config.js';
-import { splitNotes, topicsOf, readNotes, writeNotes } from './shopNotes.js';
-import { PRODUCTS, LOCALITIES, SHOP, buildSlots, buildDemandHistory } from './seed.js';
+import { splitNotes, topicsOf } from './shopNotes.js';
+import { PRODUCTS, LOCALITIES, SHOP, buildSlots, buildDemandHistory, rollSlots } from './seed.js';
 
-let counter = 1000;
-export const nextId = (p) => `${p}-${++counter}`;
+// Older entries are dropped so a shop's saved data stays small.
+const LIMITS = { calls: 60, orders: 100, needsYou: 100, messages: 100, demand: 400 };
+const FIELDS = ['shop', 'products', 'slots', 'localities', 'settings', 'orders', 'needsYou', 'messages', 'demand', 'shopNotes', 'counter'];
 
-/** In-memory store; every mutation goes through helpers that emit events for the WebSocket hub. */
 export class Store extends EventEmitter {
   constructor() {
     super();
-    this.stateFile = null;
-    this.notesFile = null;
+    this.counter = 1000;
     this.reset();
   }
 
+  /** The seeded demo shop. */
   reset() {
-    this.shop = { ...SHOP, name: config.demoOwnerName || SHOP.name };
+    this.shop = { ...SHOP };
     this.products = PRODUCTS.map((p) => ({ ...p, synonyms: [...p.synonyms] }));
     this.slots = buildSlots();
     this.localities = LOCALITIES.map((l) => ({ ...l }));
     this.settings = { ...config.defaults };
     this.calls = new Map();
+    this.sessions = new Map(); // callId -> saved conversation state
     this.orders = [];
     this.needsYou = [];
     this.messages = [];
-    this.demand = buildDemandHistory();
     this.pendingChanges = new Map();
-    this.shopNotes = this.notesFile ? readNotes(this.notesFile) : [];
+    this.shopNotes = [];
+    this.demand = buildDemandHistory();
+  }
+
+  /** A newly registered shop: no products, history or notes. */
+  static blank(shop, localities = []) {
+    const s = new Store();
+    Object.assign(s, { shop: { ...shop }, products: [], localities, demand: [], slots: buildSlots(new Date(), { firstFull: false }) });
+    return s;
+  }
+
+  static fromJSON(data) {
+    const s = new Store();
+    for (const f of FIELDS) if (data[f] !== undefined) s[f] = data[f];
+    s.calls = new Map(data.calls || []);
+    s.sessions = new Map(data.sessions || []);
+    s.pendingChanges = new Map(data.pendingChanges || []);
+    s.slots = rollSlots(s.slots); // booking times always cover the next few days
+    return s;
+  }
+
+  toJSON() {
+    const calls = [...this.calls].slice(-LIMITS.calls);
+    const kept = new Set(calls.map(([id]) => id));
+    const data = {};
+    for (const f of FIELDS) data[f] = this[f];
+    return {
+      ...data,
+      orders: this.orders.slice(0, LIMITS.orders),
+      needsYou: this.needsYou.slice(0, LIMITS.needsYou),
+      messages: this.messages.slice(0, LIMITS.messages),
+      demand: this.demand.slice(-LIMITS.demand),
+      calls,
+      sessions: [...this.sessions].filter(([id]) => kept.has(id)),
+      pendingChanges: [...this.pendingChanges].filter(([, c]) => c.status === 'pending'),
+    };
   }
 
   product(id) { return this.products.find((p) => p.id === id); }
-  emitEvent(type, payload) { this.saveState(); this.emit('event', { type, payload }); }
-
-  persistState(file) {
-    this.stateFile = file;
-    try {
-      if (!fs.existsSync(file)) return this.saveState();
-      const saved = JSON.parse(fs.readFileSync(file, 'utf8'));
-      if (saved.shop) this.shop = saved.shop;
-      if (Array.isArray(saved.products)) this.products = saved.products;
-      if (Array.isArray(saved.slots)) this.slots = saved.slots;
-      if (Array.isArray(saved.localities)) this.localities = saved.localities;
-      if (saved.settings) this.settings = { ...this.settings, ...saved.settings };
-      if (Array.isArray(saved.calls)) this.calls = new Map(saved.calls);
-      if (Array.isArray(saved.orders)) this.orders = saved.orders;
-      if (Array.isArray(saved.needsYou)) this.needsYou = saved.needsYou;
-      if (Array.isArray(saved.messages)) this.messages = saved.messages;
-      if (Array.isArray(saved.demand)) this.demand = saved.demand;
-      if (Array.isArray(saved.pendingChanges)) this.pendingChanges = new Map(saved.pendingChanges);
-      if (Number.isInteger(saved.counter)) counter = Math.max(counter, saved.counter);
-    } catch (e) {
-      console.warn('[store] Could not load saved demo data; starting with seed data:', e.message);
-      this.saveState();
-    }
-  }
-
-  saveState() {
-    if (!this.stateFile) return;
-    const data = {
-      shop: this.shop, products: this.products, slots: this.slots, localities: this.localities,
-      settings: this.settings, calls: [...this.calls], orders: this.orders, needsYou: this.needsYou,
-      messages: this.messages, demand: this.demand, pendingChanges: [...this.pendingChanges], counter,
-    };
-    try {
-      fs.mkdirSync(path.dirname(this.stateFile), { recursive: true });
-      const temp = `${this.stateFile}.tmp`;
-      fs.writeFileSync(temp, JSON.stringify(data));
-      fs.renameSync(temp, this.stateFile);
-    } catch (e) { console.warn('[store] Could not persist demo data:', e.message); }
-  }
+  emitEvent(type, payload) { this.emit('event', { type, payload }); }
 
   addCall(call) { this.calls.set(call.id, call); this.emitEvent('call.updated', call); }
   touchCall(call) { this.emitEvent('call.updated', call); }
@@ -87,12 +85,8 @@ export class Store extends EventEmitter {
 
   updateMessage(m) { this.emitEvent('message.updated', m); }
 
-  // ---- owner-approved shop details (saved to disk once persistNotes() has been called) ----
-  persistNotes(file) { this.notesFile = file; this.shopNotes = readNotes(file); }
-  notesChanged() {
-    if (this.notesFile) writeNotes(this.notesFile, this.shopNotes);
-    this.emitEvent('notes.updated', this.shopNotes);
-  }
+  // ---- owner-approved shop details ----
+  notesChanged() { this.emitEvent('notes.updated', this.shopNotes); }
   addNotes(text, lang = null) {
     const added = splitNotes(text).map((t) => ({ id: `NOTE-${Date.now().toString(36)}-${nextId('n')}`, text: t, lang, topics: topicsOf(t), ts: Date.now() }));
     this.shopNotes.push(...added);
@@ -107,9 +101,7 @@ export class Store extends EventEmitter {
     return true;
   }
 
-  inventoryChanged(ids) {
-    this.emitEvent('inventory.updated', ids.map((id) => this.product(id)));
-  }
+  inventoryChanged(ids) { this.emitEvent('inventory.updated', ids.map((id) => this.product(id))); }
 
   updateSettings(patch) {
     this.settings = { ...this.settings, ...patch };
@@ -117,4 +109,19 @@ export class Store extends EventEmitter {
   }
 }
 
-export const store = new Store();
+const scope = new AsyncLocalStorage();
+let fallback = null;
+const current = () => scope.getStore() || (fallback ||= new Store());
+
+export const runInStore = (instance, fn) => scope.run(instance, fn);
+
+export const store = new Proxy({}, {
+  get(_, prop) {
+    const s = current();
+    const v = s[prop];
+    return typeof v === 'function' ? v.bind(s) : v;
+  },
+  set(_, prop, value) { current()[prop] = value; return true; },
+});
+
+export const nextId = (p) => `${p}-${++store.counter}`;

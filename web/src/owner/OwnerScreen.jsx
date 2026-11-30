@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { api } from '../lib/ws.js';
+import { api, authFetch, setToken } from '../lib/ws.js';
+import { AddProduct, DeliveryAreas } from './AddStock.jsx';
 import { LANG_OPTIONS, LANG_NATIVE_NAMES, rupees } from '../lib/langs.js';
 import { openMic } from '../lib/audio.js';
 import { VoiceButton } from './Voice.jsx';
@@ -39,7 +40,7 @@ function HoldToSpeak({ onChange, enabled, t = (s) => s }) {
           setState('working');
           const fd = new FormData(); fd.append('audio', blob, 'owner.webm');
           try {
-            const r = await fetch('/api/owner/voice', { method: 'POST', body: fd }).then((x) => x.json());
+            const r = await authFetch('/api/owner/voice', { method: 'POST', body: fd }).then((x) => x.json());
             if (r.error) setErr(r.message); else onChange?.(r);
           } catch { setErr(t('Could not reach the server.')); }
           setState('idle');
@@ -135,7 +136,7 @@ function Inventory({ products, flash, t = (s) => s }) {
                 <td><span className={`chip ${p.available <= 0 ? 'bad' : p.available <= 1 ? 'warn' : 'ok'}`}>{p.available}</span>{p.reserved > 0 && <small> ({p.reserved} {t('reserved')})</small>}</td>
                 <td>{p.available <= 0 && (
                   <input type="date" min={today()} value={p.restockDate || ''} aria-label={`restock date for ${p.name}`}
-                    onChange={(e) => api(`/inventory/${p.id}/restock`, { method: 'PUT', body: { date: e.target.value || null } }).catch(() => {})} />
+                    onChange={(e) => api(`/owner/inventory/${p.id}/restock`, { method: 'PUT', body: { date: e.target.value || null } }).catch(() => {})} />
                 )}</td>
               </tr>
             ))}
@@ -230,7 +231,7 @@ function VoiceCommands({ uiLang, setUiLang, tabs, setTab, t, voiceOn, onVoiceTex
     try { replySource.current?.stop(); } catch { /* already ended */ }
     replySource.current = null;
     try {
-      const response = await fetch('/api/owner/speak', {
+      const response = await authFetch('/api/owner/speak', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ text: message, lang, ...(transcript ? { transcript } : {}) }),
       });
@@ -331,7 +332,7 @@ function VoiceCommands({ uiLang, setUiLang, tabs, setTab, t, voiceOn, onVoiceTex
 }
 
 export default function OwnerScreen() {
-  const { data, live, flash } = useOwner();
+  const { data, live, flash, refresh } = useOwner();
   const [tab, setTab] = useState('overview');
   const [localChange, setLocalChange] = useState([]);
   const [voiceDraft, setVoiceDraft] = useState(null);
@@ -341,7 +342,7 @@ export default function OwnerScreen() {
 
   const ownerLang = data.settings.ownerLang;
   const voiceOn = data.providers.stt !== 'mock';
-  const changeLang = (lang) => api('/settings', { method: 'PUT', body: { ownerLang: lang } });
+  const changeLang = (lang) => api('/owner/settings', { method: 'PUT', body: { ownerLang: lang } });
   const pending = [...data.pendingChanges, ...localChange.filter((c) => !data.pendingChanges.find((p) => p.id === c.id))];
   const dropLocal = (id) => setLocalChange((l) => l.filter((c) => c.id !== id));
   const tabs = [
@@ -385,7 +386,8 @@ export default function OwnerScreen() {
         </nav>
         <div className="sidebar-bottom">
           <div className="connection-state"><i className={live ? 'connected' : ''}/><span>{t(live ? 'Live connection' : 'Reconnecting…')}</span></div>
-          <Link to="/chat">{t('Chat demo')} <span>↗</span></Link><Link to="/caller" target="_blank">{t('Call demo')} <span>↗</span></Link><Link to="/setup">{t('Settings')} <span>⚙</span></Link></div>
+          <Link to={`/chat/${data.shop.id}`} target="_blank">{t('Chat demo')} <span>↗</span></Link><Link to={`/call/${data.shop.id}`} target="_blank">{t('Call demo')} <span>↗</span></Link><Link to="/setup">{t('Settings')} <span>⚙</span></Link>
+          <button type="button" className="sm" onClick={() => { setToken(''); window.location.assign('/'); }}>{t('Sign out')}</button></div>
       </aside>
       <main className="owner-main">
       <header className="owner-head">
@@ -408,12 +410,19 @@ export default function OwnerScreen() {
       {pending.map((c) => <ChangeCard key={c.id} c={c} onDone={dropLocal} t={t} />)}
 
       {/* Inboxes stay mounted so a half-written reply or shop note survives switching tabs. */}
+      {tab === 'overview' && data.products.length === 0 && <section className="panel"><h3>{t('Set up your shop')}</h3>
+        <p>{t('Add your furniture and delivery areas so the agent can answer customers.')}</p>
+        <button type="button" className="primary" onClick={() => setTab('inventory')}>{t('Add inventory')}</button></section>}
       {tab === 'overview' && <Overview data={data} setTab={setTab} t={t} />}
       <div hidden={tab !== 'questions'}><Questions needs={data.needsYou} calls={data.calls} voiceOn={voiceOn} flash={flash} t={t} voiceDraft={voiceDraft} onVoiceNeed={setActiveVoiceNeed}/></div>
       <div hidden={tab !== 'bookings'}><Bookings orders={data.orders} messages={data.messages} flash={flash} t={t} /></div>
       <div hidden={tab !== 'summaries'}><Summaries calls={data.calls} messages={data.messages} ownerLang={ownerLang} flash={flash} t={t} /></div>
       <div hidden={tab !== 'shop'}><ShopDetails notes={data.shopNotes} voiceOn={voiceOn} t={t} voiceDraft={voiceDraft} /></div>
-      {tab === 'inventory' && <Inventory products={data.products} flash={flash} t={t} />}
+      {tab === 'inventory' && <>
+        <Inventory products={data.products} flash={flash} t={t} />
+        <AddProduct categories={data.categories} count={data.products.length} refresh={refresh} t={t} />
+        <DeliveryAreas localities={data.localities} refresh={refresh} t={t} />
+      </>}
       {tab === 'demand' && <Demand unmet={data.demand?.unmet || []} t={t} />}
       </main>
     </div>

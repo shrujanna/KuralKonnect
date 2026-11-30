@@ -6,6 +6,8 @@ export const INTENTS = ['check_availability', 'ask_price', 'ask_detail', 'ask_de
   'provide_details', 'confirm_yes', 'confirm_no', 'correct_detail', 'bargain', 'complaint', 'ask_human', 'payment_question',
   'out_of_scope', 'general_query', 'request_catalog', 'accept_summary', 'decline_summary', 'goodbye', 'unclear'];
 
+export const nluSystem = (shop) => NLU_SYSTEM.replace('"Sharma Furniture", a furniture shop in Indiranagar, Bengaluru', () => `"${shop.name}", a furniture shop in ${shop.area}, ${shop.city}`);
+
 export const NLU_SYSTEM = `You are the language-understanding step of a phone agent for "Sharma Furniture", a furniture shop in Indiranagar, Bengaluru.
 Callers speak Hindi, Bengali, Tamil, Telugu, Kannada, Malayalam, Marathi, Gujarati, Punjabi, Odia or English, often mixed (Hinglish, Kanglish, Tanglish), sometimes in Latin script.
 Your ONLY job: classify the caller's latest utterance and extract details. Do NOT write replies and do NOT state prices, stock or availability.

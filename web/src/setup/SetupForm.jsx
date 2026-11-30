@@ -9,9 +9,11 @@ export default function SetupForm() {
   const [s, setS] = useState(null);
   const [saved, setSaved] = useState(false);
   const [health, setHealth] = useState(null);
+  const [shop, setShop] = useState(null);
 
   useEffect(() => {
-    api('/state').then((d) => {
+    api('/owner/state').then((d) => {
+      setShop(d.shop);
       setS({
         ...d.settings,
         callStartLang: d.settings.callStartLang || d.settings.startLang || 'hi-IN',
@@ -25,7 +27,7 @@ export default function SetupForm() {
   const set = (k, v) => { setSaved(false); setS((x) => ({ ...x, [k]: v })); };
   const save = async (e) => {
     e.preventDefault();
-    await api('/settings', { method: 'PUT', body: s });
+    await api('/owner/settings', { method: 'PUT', body: s });
     setSaved(true);
   };
 
@@ -34,7 +36,7 @@ export default function SetupForm() {
       <div className="settings-content">
       <Link to="/owner" className="settings-back">← {t('Back to dashboard')}</Link>
       <header className="settings-heading"><h1>{t('Settings')}</h1>
-        <p className="muted">Sharma Furniture · Indiranagar, Bengaluru</p></header>
+        <p className="muted">{shop?.name} · {shop?.area}, {shop?.city}</p></header>
       <section className="settings-language panel">
         <label className="ui-language setup-ui-language">{t('Change interface language')}<select value={uiLang} onChange={(e) => setUiLang(e.target.value)}>
           {LANG_OPTIONS.map((l) => <option key={l.code} value={l.code}>{LANG_NATIVE_NAMES[l.code]} · {l.name}</option>)}

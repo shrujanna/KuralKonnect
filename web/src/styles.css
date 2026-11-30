@@ -384,3 +384,7 @@ table { width: 100%; border-collapse: collapse; } th { text-align: left; font-si
   .access-page { gap:44px; }
   .access-page > .entry-brand { margin-left:0; }
 }
+
+.add-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; align-items: end; }
+.add-grid label { display: flex; flex-direction: column; gap: 4px; font-size: 0.85rem; }
+.add-grid input, .add-grid select { width: 100%; min-width: 0; }

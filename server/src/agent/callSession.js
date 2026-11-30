@@ -60,6 +60,33 @@ export class CallSession {
 
   on(cb) { this.cb = cb; return this; }
 
+  /** Everything needed to continue this conversation in a later request (the call itself is saved with the store). */
+  snapshot() {
+    const keepSlot = (o) => (o?.slot ? { ...o, slot: o.slot.id } : o);
+    return {
+      settings: this.settings, cart: keepSlot(this.cart), pending: keepSlot(this.pending), focus: this.focus?.id || null,
+      failCount: this.failCount, langVotes: this.langVotes.slice(-4), ended: this.ended, closing: !!this.closing,
+    };
+  }
+
+  static restore(call, data) {
+    const s = Object.create(CallSession.prototype);
+    // Slots and products must be the store's own objects, so bookings update the saved data.
+    const slot = (id) => store.slots.find((x) => x.id === id) || null;
+    const cart = { ...data.cart, slot: data.cart.slot ? slot(data.cart.slot) : null };
+    let pending = data.pending ? { ...data.pending } : null;
+    if (pending?.slot) { pending.slot = slot(pending.slot); if (!pending.slot) pending = null; }
+    if (pending?.ids) pending.ids = pending.ids.filter((id) => store.product(id));
+    if (pending?.type === 'choose' && !pending.ids.length) pending = null;
+    Object.assign(s, {
+      now: () => new Date(), call, settings: data.settings, cart, pending,
+      focus: (data.focus && store.product(data.focus)) || null,
+      failCount: data.failCount, langVotes: data.langVotes, ended: data.ended, closing: data.closing,
+      queue: Promise.resolve(), timers: {}, cb: {},
+    });
+    return s;
+  }
+
   // ---------- public API ----------
   async start() {
     const reply = say(this.call.startLang, 'greet');
@@ -743,7 +770,8 @@ export class CallSession {
     for (const r of replies) {
       const turn = this.addTurn({ who: 'agent', text: r.display, speech: r.speech, lang: r.lang, langMix: [r.lang], key: r.key });
       let audio = null;
-      try { audio = await synthesize({ text: r.speech, lang: r.lang }); } catch { /* text-only */ }
+      // The web service adds speech after the shop's data is saved, so one voice request doesn't hold up others.
+      if (!this.deferAudio) try { audio = await synthesize({ text: r.speech, lang: r.lang }); } catch { /* text-only */ }
       this.cb.onAgent?.({ turn, audio, lang: r.lang });
     }
     this.cb.onBatchDone?.();
@@ -754,7 +782,7 @@ export class CallSession {
   async orderUpdate(text, lang, payment = null) {
     const turn = this.addTurn({ who: 'agent', text, speech: text, lang, langMix: [lang], key: 'order_update' });
     let audio = null;
-    try { audio = await synthesize({ text, lang }); } catch { /* text remains visible */ }
+    if (!this.deferAudio) try { audio = await synthesize({ text, lang }); } catch { /* text remains visible */ }
     this.cb.onAgent?.({ turn, audio, lang });
     if (payment) this.card('payment', { payment });
     this.cb.onBatchDone?.();
@@ -774,15 +802,20 @@ export class CallSession {
     if (this.call.channel === 'chat' || this.silenceActive || this.closing || this.ended || this.call.status !== 'active') return;
     this.silenceActive = true;
     const s = this.settings;
-    this.timers.prompt = setTimeout(() => {
-      this.agentSay([say(this.call.mainLang, 'areYouThere')]);
-    }, s.silencePromptMs);
-    this.timers.end = setTimeout(async () => {
-      this.flag('caller silent');
-      await this.agentSay([say(this.call.mainLang, 'endSilence')]);
-      this.needs('dropped', 'Call ended after 15 seconds of silence.', {});
-      await this.end('silence');
-    }, s.silenceEndMs);
+    this.timers.prompt = setTimeout(() => this.silencePrompt(), s.silencePromptMs);
+    this.timers.end = setTimeout(() => this.silenceEnd(), s.silenceEndMs);
+  }
+
+  async silencePrompt() {
+    if (this.ended || this.closing || this.call.channel === 'chat') return;
+    await this.agentSay([say(this.call.mainLang, 'areYouThere')]);
+  }
+  async silenceEnd() {
+    if (this.ended || this.closing || this.call.channel === 'chat') return;
+    this.flag('caller silent');
+    await this.agentSay([say(this.call.mainLang, 'endSilence')]);
+    this.needs('dropped', 'Call ended after 15 seconds of silence.', {});
+    await this.end('silence');
   }
   clearTimers() { Object.values(this.timers).forEach(clearTimeout); this.silenceActive = false; }
 }

@@ -3,6 +3,19 @@
 Multilingual AI phone salesperson for small Indian shops (prototype). The browser mic stands in for the phone line.
 Design: `design.md` · Build plan: `implementation.md` · Status: `progress.md`.
 
+## Online demo (Vercel)
+
+Live: https://kuralkonnect.vercel.app
+
+- `/owner`: sign up a furniture shop (empty dashboard), or use the demo shop **Sharma Furniture / sharma-demo**. Add products and delivery areas under **Inventory**.
+- `/customer`: every shop's chat and simulated call. Chats are remembered in that browser.
+- The server keeps nothing between requests. Shop data is in Upstash Redis (connect it under the Vercel project's **Storage**), and screens check for updates every 2.5 seconds.
+- Settings: `SARVAM_API_KEY`, `GEMINI_API_KEY`, `GROQ_API_KEY`; optional `DAILY_MESSAGE_LIMIT` (default 600), `MAX_SHOPS`, `SESSION_SECRET`.
+- This is a proof of concept: name-and-password sign-in, a public shop list, no real calls or WhatsApp messages. Do not enter real customer data.
+- Check a running copy with `node server/scripts/smoke.mjs <url>`.
+
+Sections below that mention port 3002, phone numbers, callbacks or entering keys in the web page describe the earlier single-server version.
+
 ## Run
 
 Create a root `.env` from `.env.example` if you do not already have one, then add the provider keys you want to use. Do not replace an existing `.env` with the example file; it may contain your local credentials.

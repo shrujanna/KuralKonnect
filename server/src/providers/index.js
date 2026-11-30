@@ -7,7 +7,7 @@ import * as ttsElevenLabs from './tts.elevenlabs.js';
 import * as ttsMock from './tts.mock.js';
 import { geminiJSON, groqJSON } from './llm.http.js';
 import * as sender from './sender.js';
-import { NLU_SYSTEM, nluUserPrompt, validateNLU, ruleParse } from '../agent/nlu.js';
+import { nluSystem, nluUserPrompt, validateNLU, ruleParse } from '../agent/nlu.js';
 import { SUMMARY_SYSTEM, templateSummary, numbersOk } from '../agent/summaries.js';
 import { OWNER_SYSTEM, changesFromRules } from '../agent/ownerUpdate.js';
 import { store } from '../state/store.js';
@@ -106,7 +106,7 @@ export const llm = {
   },
 
   async parseUtterance(text, ctx) {
-    const r = await viaChain({ system: NLU_SYSTEM, user: nluUserPrompt(text, ctx), validate: (o) => validateNLU(o, text) });
+    const r = await viaChain({ system: nluSystem(store.shop), user: nluUserPrompt(text, ctx), validate: (o) => validateNLU(o, text) });
     if (r) return { ...r.value, by: r.by };
     return { ...ruleParse(text, ctx), by: 'rules' };
   },

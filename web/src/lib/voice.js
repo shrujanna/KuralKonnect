@@ -1,3 +1,4 @@
+import { authFetch } from './ws.js';
 // Longer owner audio (shop details, replies). Sarvam takes at most 30 s per request,
 // so recordings and uploaded files are cut into 25 s WAV clips and transcribed in order.
 const RATE = 16000;
@@ -35,7 +36,7 @@ export async function transcribeAudio(blob) {
   for (const clip of await toClips(blob)) {
     const fd = new FormData();
     fd.append('audio', clip, 'clip.wav');
-    const res = await fetch('/api/owner/transcribe', { method: 'POST', body: fd });
+    const res = await authFetch('/api/owner/transcribe', { method: 'POST', body: fd });
     const j = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(j.error || 'Could not transcribe.');
     if (j.text) parts.push(j.text);

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { api, connect } from '../lib/ws.js';
+import { Link, useParams } from 'react-router-dom';
+import { api, openConversation } from '../lib/ws.js';
+import { savedChat, saveChat } from './savedChat.js';
 import { openMic, createPlayer } from '../lib/audio.js';
 import { badge, rupees } from '../lib/langs.js';
 import { PaymentCard } from './Cards.jsx';
@@ -32,11 +33,23 @@ export default function ChatScreen() {
   const [error, setError] = useState('');
   const ws = useRef(null); const mic = useRef(null); const player = useRef(null);
   const held = useRef(false); const opening = useRef(false); const readAloudRef = useRef(readAloud);
-  const agentBatch = useRef(false); const agentTurnFinished = useRef(false); const closeSent = useRef(false);
   readAloudRef.current = readAloud;
-  const chatId = useRef(null); const closing = useRef(false); const scroller = useRef(null);
+  const chatId = useRef(null); const scroller = useRef(null); const resumed = useRef(false);
+  const { shop: shopId } = useParams();
+  const [info, setInfo] = useState(null);
+  const shopName = info?.shop.name || 'Shop';
 
-  useEffect(() => () => cleanup(), []);
+  useEffect(() => {
+    cleanup(); chatId.current = null; setItems([]); setPhase('idle'); setError('');
+    let gone = false;
+    api(`/shops/${shopId}`).then((d) => {
+      if (gone) return;
+      setInfo(d); setProviders(d.providers);
+      const previous = savedChat(shopId);
+      if (previous) { connectChat(); ws.current.resume(previous); }
+    }).catch((e) => setError(e.message));
+    return () => { gone = true; cleanup(); };
+  }, [shopId]);
   useEffect(() => { scroller.current?.scrollTo({ top: scroller.current.scrollHeight, behavior: 'smooth' }); }, [items, thinking]);
 
   function cleanup() {
@@ -44,57 +57,32 @@ export default function ChatScreen() {
     player.current = null; mic.current = null; ws.current = null;
   }
 
-  function finishAgentReply() {
-    if (agentBatch.current || player.current?.isBusy() || agentTurnFinished.current) return;
-    agentTurnFinished.current = true; setSpeaking(false);
-    ws.current?.send({ type: 'agent.done' });
-    maybeEndChat();
+  function onServer(m) {
+    const p = m.payload;
+    if (m.type === 'call.started') { chatId.current = ws.current.id; saveChat(shopId, ws.current.id); setPhase('active'); }
+    else if (m.type === 'call.resumed') { chatId.current = p.callId; resumed.current = true; setPhase(p.ended ? 'ended' : 'active'); }
+    else if (m.type === 'turn') {
+      setItems((x) => [...x, { type: 'turn', value: p, key: p.id }]);
+      if (p.who === 'agent') setThinking(false);
+    } else if (m.type === 'card' && p.kind !== 'message') {
+      setItems((x) => [...x, { type: 'card', value: p, key: `${Date.now()}-${Math.random()}` }]);
+    } else if (m.type === 'agent.audio') {
+      if (readAloudRef.current && p.audio !== undefined) { setSpeaking(true); player.current?.push({ audio: p.audio, speech: p.speech, lang: p.lang }); }
+    } else if (m.type === 'call.closing') ws.current?.action('end');
+    else if (m.type === 'call.ended') { setPhase('ended'); setThinking(false); }
   }
 
-  function maybeEndChat() {
-    if (!closing.current || agentBatch.current || player.current?.isBusy() || closeSent.current) return;
-    closeSent.current = true;
-    ws.current?.send({ type: 'call.end' });
+  function connectChat() {
+    player.current = createPlayer({ onIdle: () => setSpeaking(false) });
+    ws.current = openConversation(shopId, { onMessage: onServer, speak: () => readAloudRef.current });
   }
 
   async function startChat() {
-    cleanup(); chatId.current = null;
-    agentBatch.current = false; agentTurnFinished.current = false; closeSent.current = false;
-    setError(''); setVoiceError(''); setItems([]); setPhase('connecting'); closing.current = false;
-    let settings;
-    try { settings = (await api('/state')).settings; }
-    catch { setError('Could not reach the server. Start the demo with npm run demo.'); setPhase('idle'); return; }
-    player.current = createPlayer({
-      onIdle: () => {
-        finishAgentReply();
-        maybeEndChat();
-      },
-    });
-    ws.current = connect('/ws?role=caller', {
-      onOpen: () => ws.current?.send({ type: 'call.start', channel: 'chat', startLang: settings.chatStartLang || settings.startLang }),
-      onClose: () => setPhase((p) => ['active', 'connecting'].includes(p) ? 'ended' : p),
-      onMessage: (m) => {
-        const p = m.payload;
-        if (m.type === 'call.started') { chatId.current = p.callId; setProviders(p.providers); setPhase('active'); }
-        else if (m.type === 'turn') {
-          setItems((x) => [...x, { type: 'turn', value: p, key: p.id }]);
-          if (p.who === 'agent') { agentBatch.current = true; agentTurnFinished.current = false; setSpeaking(true); setThinking(false); }
-        } else if (m.type === 'card' && p.kind !== 'message') {
-          setItems((x) => [...x, { type: 'card', value: p, key: `${Date.now()}-${Math.random()}` }]);
-        } else if (m.type === 'agent.audio') {
-          if (readAloudRef.current) player.current?.push({ audio: p.audio, speech: p.speech, lang: p.lang });
-        } else if (m.type === 'agent.batch.done') {
-          agentBatch.current = false;
-          if (!player.current?.isBusy()) finishAgentReply();
-          maybeEndChat();
-        } else if (m.type === 'call.closing') {
-          closing.current = true;
-          maybeEndChat();
-          if (readAloudRef.current && !agentBatch.current) player.current?.isBusy() || finishAgentReply();
-        } else if (m.type === 'call.ended') { setPhase('ended'); setThinking(false); }
-        else if (m.type === 'error') { setError(p.message); setThinking(false); if (!chatId.current) { cleanup(); setPhase('idle'); } }
-      },
-    });
+    cleanup(); chatId.current = null; resumed.current = false;
+    setError(''); setVoiceError(''); setItems([]); setPhase('connecting');
+    connectChat();
+    try { await ws.current.start({ channel: 'chat' }); }
+    catch (e) { setError(e.message); cleanup(); setPhase('idle'); }
   }
 
   async function sendText(e) {
@@ -102,12 +90,9 @@ export default function ChatScreen() {
     const value = text.trim();
     if (!value || !chatId.current) return;
     setText(''); setThinking(true); setError('');
-    try {
-      const res = await fetch(`/api/calls/${chatId.current}/text`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: value }),
-      });
-      if (!res.ok) throw new Error('Message could not be sent.');
-    } catch (e2) { setError(e2.message); setThinking(false); }
+    try { await ws.current.sendText(value); }
+    catch (e2) { setError(e2.message); }
+    setThinking(false);
   }
 
   async function startRecording(e) {
@@ -121,11 +106,10 @@ export default function ChatScreen() {
         onDiscard: () => { setRecording(false); setThinking(false); setVoiceError('Recording was too short. Hold to record a voice message.'); },
         onUtterance: async (blob) => {
           setRecording(false); setThinking(true);
-          const fd = new FormData(); fd.append('audio', blob, 'voice-message.webm'); fd.append('mime', blob.type);
           try {
-            const res = await fetch(`/api/calls/${chatId.current}/utterance`, { method: 'POST', body: fd });
-            if (!res.ok) throw new Error('Voice message could not be transcribed.');
-          } catch (e2) { setVoiceError(e2.message); setThinking(false); }
+            await ws.current.sendAudio(blob);
+          } catch (e2) { setVoiceError(e2.message); }
+          setThinking(false);
         },
       });
       if (!held.current) { opened.close(); setVoiceError('Hold the button while you speak.'); }
@@ -143,21 +127,22 @@ export default function ChatScreen() {
   }
 
   function endChat() {
-    player.current?.stop(); ws.current?.send({ type: 'call.end' }); setPhase('ended');
+    player.current?.stop(); ws.current?.action('end');
   }
 
   const canRecord = phase === 'active' && providers?.stt !== 'mock';
   return <main className="messenger">
     <header className="messenger-head">
-      <Link to="/owner" className="chat-back" aria-label="Back to owner dashboard">‹</Link>
-      <div className="chat-avatar">SF</div>
-      <div className="chat-contact"><b>Sharma Furniture</b><small>In-app demo · no phone number</small></div>
-      <Link className="chat-call" to="/caller" aria-label="Start simulated call" title="Open simulated browser call">☎</Link>
+      <Link to="/customer" className="chat-back" aria-label="Back to all chats">‹</Link>
+      <div className="chat-avatar">{shopName.slice(0, 2).toUpperCase()}</div>
+      <div className="chat-contact"><b>{shopName}</b><small>In-app demo · no phone number</small></div>
+      <Link className="chat-call" to={`/call/${shopId}`} aria-label="Start simulated call" title="Open simulated browser call">☎</Link>
     </header>
     <div className="chat-thread" ref={scroller}>
       <div className="chat-date">TODAY</div>
       {phase === 'idle' && <div className="chat-welcome"><b>Chat with the shop</b><span>Ask about products, prices, stock, or delivery. This demo stays in the app.</span>
-        <button className="primary" onClick={startChat}>Start chat</button></div>}
+        <button className="primary" onClick={startChat} disabled={!info}>Start chat</button>
+        {error && <div className="chat-error">{error}</div>}</div>}
       {phase === 'connecting' && <div className="chat-system">Connecting to the demo agent…</div>}
       {items.map((item) => item.type === 'turn'
         ? <Bubble key={item.key} turn={item.value} />

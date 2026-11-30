@@ -5,7 +5,19 @@ const num = (v, d) => (v !== undefined && v !== '' && !Number.isNaN(Number(v)) ?
 export const config = {
   port: num(env.PORT, 3001),
   dataDir: env.DATA_DIR || '',
-  demoOwnerName: env.DEMO_OWNER_NAME || 'Sharma Furniture',
+  // Redis over HTTPS (Upstash). Vercel's integration sets the KV_* names.
+  redis: {
+    url: env.KV_REST_API_URL || env.UPSTASH_REDIS_REST_URL || '',
+    token: env.KV_REST_API_TOKEN || env.UPSTASH_REDIS_REST_TOKEN || '',
+  },
+  onVercel: !!env.VERCEL,
+  sessionSecret: env.SESSION_SECRET || '',
+  // Protects the speech and AI allowances on a public site. 0 turns a limit off.
+  limits: {
+    messagesPerDay: num(env.DAILY_MESSAGE_LIMIT, 600),
+    newShopsPerHour: num(env.NEW_SHOPS_PER_HOUR, 5),
+    maxShops: num(env.MAX_SHOPS, 100),
+  },
   demoOwnerPassword: env.DEMO_OWNER_PASSWORD || 'sharma-demo',
   mock: env.MOCK_PROVIDERS === '1',
   llmPrimary: env.LLM_PRIMARY || 'gemini',
