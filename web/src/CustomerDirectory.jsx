@@ -21,7 +21,7 @@ export default function CustomerDirectory() {
         <div><small>Furniture · {shop.area}, {shop.city}</small><h2>{shop.name}</h2><p>Ask about products, delivery, or make a demo booking.</p></div>
         <div className="directory-actions"><Link className="directory-primary" to="/chat">Chat with shop</Link><Link className="directory-secondary" to="/caller">Try a call</Link></div>
       </article>)}</div>
-      <small className="directory-note">Messages and calls are simulated for this POC. No WhatsApp message or phone call is placed.</small>
+      <small className="directory-note">Chat runs in KuralKonnect's WhatsApp-style demo and appears in the shop dashboard. No external WhatsApp message or phone call is placed.</small>
     </main>
   );
 }

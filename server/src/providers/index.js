@@ -23,6 +23,14 @@ export const providerStatus = () => ({
   tts: useReal(config.keys.sarvam) ? `sarvam:${config.models.ttsModel}` : 'mock (browser voice)',
   llm: llmChain().map((c) => c.name).concat('rules').join(' > '),
   whatsapp: sender.twilioEnabled() ? 'twilio' : 'simulated',
+  warnings: [
+    ...(config.mock ? ['Live provider features unavailable: mock-provider mode is enabled.'] : []),
+    ...(!config.keys.sarvam ? ['Speech transcription unavailable: Sarvam API key not configured.'] : []),
+    ...(!config.keys.sarvam ? ['Sarvam speech output unavailable: API key not configured; browser voice may be used.'] : []),
+    ...(!config.keys.elevenlabs || !config.models.elevenlabsVoiceId ? ['ElevenLabs owner talk-back unavailable: API key or voice ID not configured; browser voice may be used.'] : []),
+    ...(!config.keys.gemini && !config.keys.groq ? ['AI interpretation and translation unavailable: Gemini or Groq API key not configured; local rules are active.'] : []),
+    ...(!(config.twilio.sid && config.twilio.token && config.twilio.from) ? ['Optional external WhatsApp delivery unavailable: Twilio is not configured. KuralKonnect in-app chat works without it.'] : []),
+  ],
 });
 
 // ---- STT / TTS ----

@@ -20,13 +20,15 @@ npm run voice-demo        # configured providers; server :3001, web :5173, media
 docker compose up --build
 ```
 
-Open http://localhost:3000. The root page links to the owner dashboard and customer demo. Docker runs in mock-provider mode, so it starts without `.env` or third-party API keys. The default demo owner credentials are **Sharma Furniture** / **sharma-demo**. Set `DEMO_OWNER_NAME` and `DEMO_OWNER_PASSWORD` in the shell or Compose `.env` file to change them.
+Open http://localhost:3000. The welcome page links to the owner dashboard and customer demo, shows warnings for unavailable providers, and accepts optional provider credentials. Docker starts without `.env` or third-party API keys. The default demo owner credentials are **Sharma Furniture** / **sharma-demo**. Set `DEMO_OWNER_NAME` and `DEMO_OWNER_PASSWORD` in the shell or Compose `.env` file to change them.
+
+The welcome page accepts Sarvam, ElevenLabs (plus voice ID), Gemini/Groq, and Twilio credentials. Submitting the form requires the demo owner name and password. Credentials are sent to the server and kept in memory only; they are cleared when the container restarts, so enter them again or configure them as deployment environment variables for durable operation. Use HTTPS when entering secrets on a deployed instance. This is a POC access gate, not production secret management.
 
 #### What works without API keys?
 
-The Docker demo is a self-contained POC, not a live AI or messaging service. It starts with sample shop and inventory data, and uses local rule-based intent handling and response templates. Visitors can type customer questions, explore the simulated chat or call flows, make demo bookings, and see shared changes in the owner dashboard. Data is saved in the Docker volume.
+With no keys configured, the app starts with sample shop and inventory data, and falls back to local rule-based intent handling, response templates, and simulated integrations. Visitors can type customer questions, explore the in-app chat or call flows, make demo bookings, and see shared changes in the owner dashboard. Data is saved in the Docker volume. When provider credentials are configured, the app selects the corresponding real providers.
 
-Provider-backed features need their corresponding server-side keys. Without them, customer voice recording/transcription is unavailable (use typed input); real WhatsApp and phone calls are not sent; flexible AI interpretation and automatic translation are unavailable. Replies may still be read aloud using the visitor's browser speech voice, if their browser supports it. Add the relevant keys to a local `.env` to enable those integrations; the deployed key-free demo does not need or receive them.
+The primary customer experience is KuralKonnect's own WhatsApp-style in-app chat and simulated browser call; these do not need Twilio. Provider-backed features need their corresponding server-side keys. Without them, customer voice recording/transcription is unavailable (use typed input), flexible AI interpretation and automatic translation are unavailable, and replies may use the visitor's browser speech voice. The welcome page lists unavailable provider features. Add the relevant keys to the welcome form or deployment environment to enable them. Twilio is only needed for optional delivery to external WhatsApp numbers; it also requires a WhatsApp-enabled sender and customer phone numbers.
 
 Owner edits, bookings, conversations, settings, and shop details are saved to the `kuralkonnect-data` Docker volume and survive container restarts. `docker compose down` keeps that volume. `docker compose down -v` removes it and resets the demo data. The POC login is only a simple demo gate; it is not production authentication.
 

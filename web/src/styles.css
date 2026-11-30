@@ -314,6 +314,23 @@ table { width: 100%; border-collapse: collapse; } th { text-align: left; font-si
 /* Single-deployment POC entry and customer directory. */
 .entry-page,.directory-page,.access-page { min-height:100vh; background:#f4f1ea; color:#202a33; }
 .entry-page { max-width:1120px; margin:0 auto; padding:38px 28px; }
+.provider-setup { margin:0 0 24px; padding:24px; border:1px solid #d8e1dc; border-radius:18px; background:#fff; box-shadow:0 10px 28px #15352b0c; }
+.provider-setup-heading h2 { margin:5px 0; font-size:22px; }
+.provider-setup-heading p,.provider-submit-row small { color:#64747c; line-height:1.5; }
+.provider-setup-heading p { margin:0 0 16px; }
+.provider-warnings { display:grid; gap:7px; margin:14px 0; padding:13px 15px; border:1px solid #e6c78d; border-radius:12px; background:#fff8e9; color:#765018; }
+.provider-warnings p { margin:0; line-height:1.45; }
+.provider-ready { margin:12px 0; padding:12px 14px; border:1px solid #9ccbbb; border-radius:12px; background:#e9f5ef; color:#075e54; }
+.provider-key-form { display:grid; gap:15px; }
+.provider-auth-fields,.provider-key-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:13px; }
+.provider-key-form label { display:grid; gap:5px; color:#26343c; font-weight:650; }
+.provider-key-form label small { color:#64747c; font-size:12px; font-weight:400; }
+.provider-key-form input { width:100%; min-width:0; padding:10px 12px; border:1px solid #d3ddd8; border-radius:9px; background:#fff; color:#202a33; font:inherit; }
+.provider-key-form input:focus { outline:2px solid #8bbdaf; outline-offset:1px; }
+.provider-error { margin:0; color:#9b2525; }
+.provider-submit-row { display:flex; align-items:center; justify-content:space-between; gap:20px; }
+.provider-submit-row button { flex:none; padding:11px 16px; border:0; border-radius:10px; background:#075e54; color:#fff; font:inherit; font-weight:700; cursor:pointer; }
+.provider-submit-row button:disabled { opacity:.65; cursor:wait; }
 .entry-brand { display:inline-flex; align-items:center; gap:12px; color:#1f2933; font-size:22px; font-weight:800; text-decoration:none; letter-spacing:-.04em; }
 .entry-brand > span:last-child > span { color:#075e54; }
 .entry-mark { display:grid; place-items:center; width:44px; height:44px; border-radius:14px; color:#fff; background:#075e54; font-size:23px; }
@@ -356,6 +373,10 @@ table { width: 100%; border-collapse: collapse; } th { text-align: left; font-si
   .entry-hero { margin-top:70px; }
   .entry-choices { grid-template-columns:1fr; }
   .entry-choice { min-height:112px; padding:17px; }
+  .provider-setup { padding:18px; }
+  .provider-auth-fields,.provider-key-grid { grid-template-columns:1fr; }
+  .provider-submit-row { align-items:stretch; flex-direction:column; gap:12px; }
+  .provider-submit-row button { width:100%; }
   .directory-page { padding:24px 16px; }
   .directory-card { align-items:flex-start; flex-direction:column; }
   .directory-actions { width:100%; }

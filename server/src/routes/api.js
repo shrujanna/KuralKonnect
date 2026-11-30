@@ -45,6 +45,27 @@ api.post('/demo/owner-login', (req, res) => {
   res.json({ ok: true, shopId: store.shop.id });
 });
 
+// Optional credentials entered on the welcome screen stay in server memory only.
+api.post('/demo/provider-keys', (req, res) => {
+  const name = String(req.body?.name || '').trim();
+  const password = String(req.body?.password || '');
+  if (name.toLocaleLowerCase() !== config.demoOwnerName.toLocaleLowerCase() || password !== config.demoOwnerPassword) {
+    return res.status(401).json({ error: 'Business name or password did not match.' });
+  }
+  const b = req.body || {};
+  const set = (target, key, value) => {
+    const v = String(value || '').trim();
+    if (v) target[key] = v.slice(0, 1000);
+  };
+  for (const key of ['sarvam', 'elevenlabs', 'gemini', 'groq']) set(config.keys, key, b[key]);
+  set(config.models, 'elevenlabsVoiceId', b.elevenlabsVoiceId);
+  set(config.twilio, 'sid', b.twilioSid);
+  set(config.twilio, 'token', b.twilioToken);
+  set(config.twilio, 'from', b.twilioWhatsAppFrom);
+  if (config.keys.sarvam || config.keys.elevenlabs || config.keys.gemini || config.keys.groq || config.twilio.sid) config.mock = false;
+  res.json({ ok: true, providers: providerStatus(), note: 'Credentials are held in server memory until restart.' });
+});
+
 // Owner-only dashboard talk-back. Kept separate so the chat and call demos are unaffected.
 api.post('/owner/speak', async (req, res) => {
   const text = String(req.body?.text || '').trim().slice(0, 2500);

@@ -13,7 +13,7 @@ RUN npm run build
 ENV PORT=3000 \
     MEDIA_PORT=3002 \
     DATA_DIR=/data \
-    MOCK_PROVIDERS=1
+    MOCK_PROVIDERS=0
 
 EXPOSE 3000
 CMD ["npm", "run", "start", "-w", "server"]
