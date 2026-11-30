@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { transcribeAudio } from '../lib/voice.js';
 
 /** Tap to record, tap to stop; the transcript is handed back for review. */
-export function VoiceButton({ enabled, onText, label = '🎤 Speak' }) {
+export function VoiceButton({ enabled, onText, onStart, label = '🎤 Speak' }) {
   const [state, setState] = useState('idle'); // idle | starting | recording | working
   const [err, setErr] = useState('');
   const rec = useRef(null);
@@ -15,6 +15,7 @@ export function VoiceButton({ enabled, onText, label = '🎤 Speak' }) {
 
   async function toggle() {
     if (state === 'recording') { rec.current?.stop(); return; }
+    onStart?.();
     setErr(''); setState('starting');
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });

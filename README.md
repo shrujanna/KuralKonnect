@@ -10,11 +10,12 @@ npm install
 npm run dev               # server :3001 (images also on :3002), web :5173
 ```
 
-For the fully simulated demo, run `npm run demo` instead. It forces mock providers even if `.env` contains real keys, and leaves WhatsApp simulated. On `/caller`, use the demo number `98765 43210`; it is only used as an in-app identifier. Type into the chat box instead of speaking. No provider accounts or personal phone number are needed.
+For the fully simulated demo, run `npm run demo`. It forces mock providers even if `.env` contains real keys. To use configured voice and language providers while keeping calls in-app and number-free, run `npm run voice-demo`.
 
 - Owner dashboard: http://localhost:5173/owner (setup at `/setup`)
-- Caller (phone-style) screen: http://localhost:5173/caller. Open it in a second tab, or on a phone (the mic needs HTTPS or localhost).
-- Without keys, or with `MOCK_PROVIDERS=1`, everything runs offline: a rule-based parser replaces the LLM, replies are spoken with the browser's voice, and you type instead of speaking (the box under the transcript; the caller mic stays off). Speech-to-text needs a Sarvam key.
+- In-app chat: http://localhost:5173/chat. It has a WhatsApp-inspired layout, needs no number, and supports typed chat in mock mode. With providers enabled, hold the mic button to record a voice message; replies can be read aloud with Sarvam or the browser voice.
+- Simulated browser call: http://localhost:5173/caller. It uses your browser's mic and speakers and needs no phone number. Mock mode uses typing; voice transcription needs a Sarvam key.
+- The owner can answer an active in-app chat or simulated call from **Questions**. These number-free in-app flows do not send messages to a phone.
 - `npm test` runs the unit and conversation tests (no network). `npm run build` builds the web app, which the server then serves from `:3001`.
 
 ## Keys and providers
@@ -40,15 +41,13 @@ The sandbox sends one message every 3 seconds, so a catalog arrives gradually. C
 ## Demo script (about 4 minutes, works typed in mock mode)
 
 1. `/owner` → **Shop details**: type `सोफा पर 1 साल की warranty है।` → **Approve and save**. (In mock mode, write it in the caller's language; there is no translation.) (With a Sarvam key you can record or upload audio instead.)
-2. `/caller`: enter a WhatsApp number and call. The default greeting is Hindi (change it in `/setup`).
-3. `Bhaiya, woh grey sofa available hai? Kal Indiranagar deliver kar sakte ho?` → price, stock, first open slot, free delivery.
-4. `Blue sofa available hai?` → out of stock, two alternatives, restock status, catalog offer. `haan` → catalog on WhatsApp.
-5. `warranty hai kya?` → answered from the shop details. `assembly free hai kya?` → "owner will get back to you"; it appears in **Questions**.
-6. `grey wala` → `Book it` → when asked for a name, ask `size kya hai?` (answered, then asks the name again) → `Ravi` → `nahi` → `quantity galat hai` → `1` → `haan`.
-7. `thank you` → the call ends and the call details go to the customer. The owner summary appears in **Summaries**.
-8. **Questions**: say or type an answer → **Prepare message** → review → **Send on WhatsApp** or **Call back + WhatsApp copy** (the open caller screen rings, and the reply is also sent on WhatsApp).
-9. **Bookings**: **Approve** → **Agent sends payment details** (demo UPI ID and sample QR) or **I'll handle it**.
-10. Owner stock update: type or hold the mic: `blue sofa 5 December ko aayega` → **Confirm**. The next caller hears that date.
-11. On another call, stay silent: a prompt after 6 s, and the call ends after 15 s.
+2. Open `/chat` and **Start chat**. The default greeting is Hindi (change it in `/setup`).
+3. Type `Bhaiya, woh grey sofa available hai? Kal Indiranagar deliver kar sakte ho?` → see price, stock, delivery slot and product card.
+4. Ask `warranty hai kya?` → answered from shop details. Ask `assembly free hai kya?` → it appears in **Questions**.
+5. In **Questions**, prepare a reply and choose **Send in conversation** while the chat is active.
+6. Ask about the grey sofa again, then `Book it` → provide delivery details and name → confirm the read-back.
+7. In **Bookings**, approve the order. The owner summary appears in **Summaries**.
+8. Owner stock update: type `blue sofa 5 December ko aayega` → **Confirm**. Ask about the blue sofa in a new chat to see the restock date.
+9. Open `/caller` to try the simulated browser call. In mock mode, use the text box; with a Sarvam key, allow the mic and speak. No phone number is used.
 
-Callbacks are simulated in the app, one-way (the agent speaks the owner's message and the call ends). Payment confirmation is not built. Voice input needs a Sarvam key; translation of owner replies and shop details needs a Gemini or Groq key. In mock mode the dashboard says when a reply was not translated, and a shop detail in another language is passed to the owner instead.
+In-app chats and browser calls are simulations, not WhatsApp messages or cellular calls. Voice-message transcription needs a Sarvam key; replies can use browser speech without provider keys. Translation of owner replies and shop details needs a Gemini or Groq key. Payment confirmation is not built.

@@ -98,13 +98,14 @@ export function release(p, qty, slot) {
   if (slot) slot.booked = Math.max(0, slot.booked - 1);
 }
 
-export function createOrder({ callId, callerName, phone = null, product, qty, locality, slot, lang }) {
+export function createOrder({ callId, callerName, phone = null, channel = 'call', product, qty, locality, slot, lang }) {
   const charge = locality.charge;
   const order = {
     id: nextId('ORD'),
     callId,
     callerName,
     phone,
+    channel,
     lang,
     items: [{ productId: product.id, name: product.name, qty, price: product.price }],
     locality: locality.name,

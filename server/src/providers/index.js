@@ -3,6 +3,7 @@ import { config } from '../config.js';
 import * as sttSarvam from './stt.sarvam.js';
 import * as sttMock from './stt.mock.js';
 import * as ttsSarvam from './tts.sarvam.js';
+import * as ttsElevenLabs from './tts.elevenlabs.js';
 import * as ttsMock from './tts.mock.js';
 import { geminiJSON, groqJSON } from './llm.http.js';
 import * as sender from './sender.js';
@@ -43,6 +44,13 @@ export async function synthesize(opts) {
   return null; // text-only reply (client falls back to browser speech)
 }
 
+/** Separate owner dashboard talk-back from customer chat/call audio. */
+export async function synthesizeOwnerSpeech(opts) {
+  if (!config.keys.elevenlabs || !config.models.elevenlabsVoiceId) return null;
+  try { return await ttsElevenLabs.synthesize(opts); }
+  catch (e) { log('ElevenLabs owner TTS failed:', e.message); return null; }
+}
+
 // ---- LLM chain: primary -> fallback -> rule-based ----
 function llmChain() {
   const all = [
@@ -63,6 +71,32 @@ async function viaChain({ system, user, validate }) {
 }
 
 export const llm = {
+  /** Detect the language actually spoken, including romanized Indic speech and code-mixed commands. */
+  async detectLanguage(text, fallback = 'en-IN') {
+    const languageCodes = Object.entries(LANGS).map(([code, l]) => `${code} (${l.name})`).join(', ');
+    const r = await viaChain({
+      system: `Identify the dominant language the speaker is using, not the topic or the script. The utterance may be romanized Hindi or another romanized Indian language, or code-mixed with English words such as "booking" or "approval". Choose the language of the grammatical frame and function words. Allowed codes: ${languageCodes}. Return JSON only: {"code":"<one allowed code>"}.`,
+      user: JSON.stringify({ utterance: text }),
+      validate: (o) => { if (!LANGS[o?.code]) throw new Error('unsupported language code'); return o.code; },
+    });
+    return r?.value || fallback;
+  },
+
+  /** Translate a short dashboard reply fully into the spoken language for both display and TTS. */
+  async translateForSpeech(text, lang) {
+    const name = LANGS[lang]?.name || 'English';
+    const languageNote = lang === 'hi-IN' ? ' For Hindi, prefer native wording over phonetic English loanwords; for example, translate "approval" as "मंज़ूरी" and "pending" as "बाकी" or "लंबित".' : '';
+    const r = await viaChain({
+      system: `Translate this short spoken dashboard reply into natural, conversational ${name} (${lang}). Translate ordinary English words too, including business terms such as booking, approval, pending, and opening. Keep only proper names and product names unchanged. Preserve every number exactly.${languageNote} Return JSON only: {"text":"..."}.`,
+      user: JSON.stringify({ message: text }),
+      validate: (o) => {
+        if (!o?.text?.trim() || !sameNumbers(text, o.text)) throw new Error('speech translation changed a number or was empty');
+        return o.text.trim();
+      },
+    });
+    return r ? { text: r.value, translated: true, numbersMatch: true } : { text, translated: false, numbersMatch: true };
+  },
+
   async parseUtterance(text, ctx) {
     const r = await viaChain({ system: NLU_SYSTEM, user: nluUserPrompt(text, ctx), validate: (o) => validateNLU(o, text) });
     if (r) return { ...r.value, by: r.by };
@@ -95,6 +129,21 @@ export const llm = {
     });
     if (!r) return { text, translated: false, numbersMatch: true };
     return { text: r.value, translated: true, numbersMatch: sameNumbers(text, r.value) };
+  },
+
+  /** Translate fixed interface copy as a batch; return null when no model is configured. */
+  async translateInterface(strings, lang) {
+    const r = await viaChain({
+      system: `Translate each user-interface string into ${LANGS[lang]?.name || 'English'} (${lang}). Preserve order, meaning, placeholders such as {count}, names, and all digits exactly. Return JSON only: {"strings":[...]} with the same number of strings.`,
+      user: JSON.stringify({ strings }),
+      validate: (o) => {
+        if (!Array.isArray(o?.strings) || o.strings.length !== strings.length || o.strings.some((s) => typeof s !== 'string' || !s.trim())) throw new Error('bad interface translation');
+        const placeholders = (s) => [...String(s).matchAll(/\{[^}]+\}/g)].map((m) => m[0]).sort().join('|');
+        if (o.strings.some((s, i) => !sameNumbers(strings[i], s) || placeholders(strings[i]) !== placeholders(s))) throw new Error('interface translation changed a number or placeholder');
+        return o.strings;
+      },
+    });
+    return r?.value || null;
   },
 
   /** facts -> text. Numbers in LLM text are verified against facts; otherwise the template is used. */

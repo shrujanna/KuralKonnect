@@ -1,7 +1,7 @@
 import express from 'express';
 import multer from 'multer';
 import { store } from '../state/store.js';
-import { sessions } from '../ws/hub.js';
+import { sessions, hasCallClient } from '../ws/hub.js';
 import { approveOrder, rejectOrder, avail } from '../agent/inventory.js';
 import { config } from '../config.js';
 import { render } from '../agent/replies.js';
@@ -9,9 +9,10 @@ import { qrImagePath } from '../media/images.js';
 import { ringCustomer, isRinging, resetCallbacks } from '../ws/callbacks.js';
 import { unmetDemand } from '../agent/demand.js';
 import { buildPending, confirmChange, cancelChange, isValidRestockDate } from '../agent/ownerUpdate.js';
-import { llm, transcribe, sender, providerStatus } from '../providers/index.js';
+import { llm, transcribe, sender, providerStatus, synthesizeOwnerSpeech } from '../providers/index.js';
 import { LANGS, normLang } from '../agent/langs.js';
 import { PRODUCTS } from '../state/seed.js';
+import { scriptLang } from '../agent/translate.js';
 
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 8 * 1024 * 1024 } });
 export const api = express.Router();
@@ -35,10 +36,42 @@ function snapshot() {
 api.get('/health', (_req, res) => res.json({ ok: true, providers: providerStatus() }));
 api.get('/state', (_req, res) => res.json(snapshot()));
 
+// Owner-only dashboard talk-back. Kept separate so the chat and call demos are unaffected.
+api.post('/owner/speak', async (req, res) => {
+  const text = String(req.body?.text || '').trim().slice(0, 2500);
+  if (!text) return res.status(400).json({ error: 'text required' });
+  const fallbackLang = normLang(req.body?.lang, 'en-IN');
+  const transcript = String(req.body?.transcript || '').trim().slice(0, 500);
+  const lang = transcript ? await llm.detectLanguage(transcript, fallbackLang) : fallbackLang;
+  let spokenText = text;
+  if (lang !== 'en-IN' && scriptLang(text) !== lang) {
+    const translation = await llm.translateForSpeech(text, lang);
+    if (translation.translated && translation.numbersMatch) spokenText = translation.text;
+  }
+  const audio = await synthesizeOwnerSpeech({ text: spokenText, lang });
+  res.json({ text: spokenText, lang, audio });
+});
+
+api.post('/ui-translations', async (req, res) => {
+  const lang = normLang(req.body?.lang, 'en-IN');
+  const strings = Array.isArray(req.body?.strings) ? req.body.strings.slice(0, 180).map((s) => String(s).slice(0, 240)) : [];
+  if (!strings.length) return res.status(400).json({ error: 'strings required' });
+  if (lang === 'en-IN') return res.json({ strings });
+  const translated = await llm.translateInterface(strings, lang);
+  if (!translated) return res.status(503).json({ error: 'Interface translation needs a language model key.' });
+  res.json({ strings: translated });
+});
+
 api.put('/settings', async (req, res) => {
   const b = req.body || {};
   const patch = {};
-  if (b.startLang) patch.startLang = normLang(b.startLang);
+  if (b.callStartLang) patch.callStartLang = normLang(b.callStartLang);
+  if (b.chatStartLang) patch.chatStartLang = normLang(b.chatStartLang);
+  // Older clients used one shared startLang preference; apply it to both channels.
+  if (b.startLang && !b.callStartLang && !b.chatStartLang) {
+    patch.callStartLang = normLang(b.startLang);
+    patch.chatStartLang = normLang(b.startLang);
+  }
   if (b.ownerLang) patch.ownerLang = normLang(b.ownerLang, 'en-IN');
   if (b.confThreshold !== undefined) patch.confThreshold = Math.min(0.95, Math.max(0.1, Number(b.confThreshold) || 0.6));
   if (b.silencePromptMs) patch.silencePromptMs = Number(b.silencePromptMs);
@@ -94,17 +127,29 @@ api.get('/calls', async (req, res) => {
 // ---- orders ----
 /** Order updates always go to the customer, in their language, from fixed templates. */
 async function notifyOrder(order, status, payment) {
-  if (!order.phone) return [];
+  const session = sessions.get(order.callId);
+  const inApp = !order.phone && ['chat', 'call'].includes(order.channel) && session && hasCallClient(order.callId);
+  if (!order.phone && !inApp) return [];
   const common = { callId: order.callId, phone: order.phone, lang: order.lang };
   const vars = { name: order.callerName, order: order.id };
   const say = (key, extra = {}) => render(order.lang, key, { ...vars, ...extra });
-  if (status === 'rejected') return [await sender.send({ ...common, kind: 'followup', text: say('waRejected') })];
-  const approved = say('waApproved');
-  if (payment === 'agent') {
-    const text = `${approved}\n${say('waPayAgent', { total: order.total, upi: config.payment.upiId, payee: config.payment.payee })}`;
-    return [await sender.send({ ...common, kind: 'payment', text, image: qrImagePath(order.id) })];
+  if (status === 'rejected') {
+    const text = say('waRejected');
+    if (inApp) { await session.orderUpdate(text, order.lang); return [{ channel: 'in-app', status: 'sent', text }]; }
+    return [await sender.send({ ...common, kind: 'followup', text })];
   }
-  return [await sender.send({ ...common, kind: 'followup', text: `${approved}\n${say('waPayOwner')}` })];
+  const approved = say('waApproved');
+  let text; let kind; let image = null; let paymentCard = null;
+  if (payment === 'agent') {
+    text = `${approved}\n${say('waPayAgent', { total: order.total, upi: config.payment.upiId, payee: config.payment.payee })}`;
+    kind = 'payment'; image = qrImagePath(order.id);
+    paymentCard = { orderId: order.id, text: say('waPayAgent', { total: order.total, upi: config.payment.upiId, payee: config.payment.payee }), image };
+  } else {
+    text = `${approved}\n${say('waPayOwner')}`;
+    kind = 'followup';
+  }
+  if (inApp) { await session.orderUpdate(text, order.lang, paymentCard); return [{ channel: 'in-app', status: 'sent', text, image }]; }
+  return [await sender.send({ ...common, kind, text, image })];
 }
 
 async function decideOrder(req, res, status) {
@@ -117,6 +162,10 @@ async function decideOrder(req, res, status) {
   const order = status === 'approved' ? approveOrder(existing.id) : rejectOrder(existing.id);
   for (const n of store.needsYou.filter((n) => n.orderId === order.id && n.status === 'open')) { n.status = 'done'; store.updateNeed(n); }
   const messages = await notifyOrder(order, status, payment);
+  if (status === 'approved') {
+    order.paymentDelivery = messages.length ? (order.phone ? 'whatsapp' : 'in-app') : 'not-delivered';
+    store.updateOrder(order);
+  }
   return res.json({ order, messages });
 }
 api.post('/orders/:id/approve', (req, res) => decideOrder(req, res, 'approved'));
@@ -142,7 +191,7 @@ api.post('/needs-you/:id/draft', async (req, res) => {
   const original = String(req.body?.text || '').trim().slice(0, 1000);
   if (!original) return res.status(400).json({ error: 'text required' });
   const r = await llm.translate(original, n.lang);
-  res.json({ original, draft: r.text, lang: n.lang, translated: r.translated, numbersMatch: r.numbersMatch });
+  res.json({ original, draft: r.text, sourceLang: scriptLang(original), lang: n.lang, translated: r.translated, numbersMatch: r.numbersMatch });
 });
 
 const sendReply = (n, text) => sender.send({ callId: n.callId, phone: n.phone, lang: n.lang, kind: 'reply', text: `${render(n.lang, 'waReply')}\n${text}` });
@@ -153,7 +202,16 @@ api.post('/needs-you/:id/reply', async (req, res) => {
   if (!n) return;
   const text = String(req.body?.text || '').trim().slice(0, 1000);
   const channel = req.body?.channel;
-  if (!text || !['whatsapp', 'call'].includes(channel)) return res.status(400).json({ error: "text and channel ('whatsapp' or 'call') required" });
+  if (!text || !['whatsapp', 'call', 'chat'].includes(channel)) return res.status(400).json({ error: "text and channel ('whatsapp', 'call' or 'chat') required" });
+
+  if (!n.phone && ['chat', 'call'].includes(n.channel)) {
+    const session = sessions.get(n.callId);
+    if (!session || session.ended) return res.status(409).json({ error: 'the in-app conversation has ended' });
+    await session.ownerReply(text);
+    n.replies.push({ channel: 'chat', text, status: 'sent', ts: Date.now() });
+    markDone(n);
+    return res.json({ need: n, channel: 'chat' });
+  }
   if (!n.phone) return res.status(400).json({ error: 'no phone number for this caller' });
 
   if (channel === 'whatsapp') {

@@ -349,4 +349,32 @@ const BASE = {
   },
 };
 
-export const TEMPLATES = Object.fromEntries(Object.entries(BASE).map(([code, t]) => [code, { ...t, ...FOLLOWUP[code] }]));
+const CLOSING = {
+  'hi-IN': { anyMoreQuestions: 'क्या आपका कोई और सवाल है?', mayEndCall: 'क्या मैं अब call समाप्त कर दूँ?', askOtherQuestion: 'ज़रूर, और किस चीज़ में मदद करूँ?', earliestSlot: 'सबसे पहले delivery {slot} पर मिल सकती है। क्या यह ठीक रहेगा?', greetingResponse: 'नमस्ते! बताइए, मैं आपकी क्या मदद करूँ?' },
+  'en-IN': { anyMoreQuestions: 'Do you have any other questions?', mayEndCall: 'Is it okay if I end the call now?', askOtherQuestion: 'Of course. What else can I help you with?', earliestSlot: 'The earliest available delivery is {slot}. Would you like that?', greetingResponse: 'Hello! How can I help you today?' },
+  'kn-IN': { anyMoreQuestions: 'ನಿಮಗೆ ಇನ್ನೇನಾದರೂ ಪ್ರಶ್ನೆಗಳಿವೆಯೇ?', mayEndCall: 'ನಾನು ಈಗ call ಮುಗಿಸಬಹುದೇ?', askOtherQuestion: 'ಖಂಡಿತ, ಇನ್ನೇನು ಸಹಾಯ ಮಾಡಲಿ?', earliestSlot: 'ಅತ್ಯಂತ ಬೇಗ ಲಭ್ಯವಿರುವ delivery {slot}. ಅದು ಸರಿಯೇ?', greetingResponse: 'ನಮಸ್ಕಾರ! ನಿಮಗೆ ಏನು ಸಹಾಯ ಬೇಕು?' },
+  'ta-IN': { anyMoreQuestions: 'வேறு ஏதாவது கேள்விகள் உள்ளதா?', mayEndCall: 'நான் இப்போது call-ஐ முடிக்கலாமா?', askOtherQuestion: 'சரி, வேறு என்ன உதவி வேண்டும்?', earliestSlot: 'மிக விரைவில் கிடைக்கும் delivery {slot}. அது சரியா?', greetingResponse: 'வணக்கம்! நான் எப்படி உதவலாம்?' },
+  'te-IN': { anyMoreQuestions: 'మీకు ఇంకా ఏమైనా ప్రశ్నలు ఉన్నాయా?', mayEndCall: 'నేను ఇప్పుడు call ముగించవచ్చా?', askOtherQuestion: 'తప్పకుండా, ఇంకేం సహాయం చేయాలి?', earliestSlot: 'అత్యంత త్వరగా అందుబాటులో ఉన్న delivery {slot}. అది సరేనా?', greetingResponse: 'నమస్కారం! మీకు ఎలా సహాయం చేయగలను?' },
+  'bn-IN': { anyMoreQuestions: 'আপনার আর কোনো প্রশ্ন আছে?', mayEndCall: 'আমি কি এখন call শেষ করতে পারি?', askOtherQuestion: 'অবশ্যই, আর কীভাবে সাহায্য করতে পারি?', earliestSlot: 'সবচেয়ে আগে delivery {slot}-এ পাওয়া যাবে। সেটা কি ঠিক?', greetingResponse: 'নমস্কার! কীভাবে সাহায্য করতে পারি?' },
+  'ml-IN': { anyMoreQuestions: 'വേറെ എന്തെങ്കിലും ചോദ്യങ്ങളുണ്ടോ?', mayEndCall: 'ഞാൻ ഇപ്പോൾ call അവസാനിപ്പിക്കട്ടേ?', askOtherQuestion: 'തീർച്ചയായും, ഇനി എന്ത് സഹായം വേണം?', earliestSlot: 'ഏറ്റവും നേരത്തെ ലഭ്യമായ delivery {slot} ആണ്. അത് മതിയോ?', greetingResponse: 'നമസ്കാരം! എങ്ങനെ സഹായിക്കണം?' },
+  'mr-IN': { anyMoreQuestions: 'तुमचे आणखी काही प्रश्न आहेत का?', mayEndCall: 'मी आता call संपवू का?', askOtherQuestion: 'नक्की, आणखी कशात मदत करू?', earliestSlot: 'सर्वात लवकर delivery {slot} ला उपलब्ध आहे. ते चालेल का?', greetingResponse: 'नमस्कार! मी आपली कशी मदत करू?' },
+  'gu-IN': { anyMoreQuestions: 'તમારો બીજો કોઈ પ્રશ્ન છે?', mayEndCall: 'હું હવે call પૂરો કરું તો ચાલશે?', askOtherQuestion: 'ચોક્કસ, બીજી શી મદદ કરું?', earliestSlot: 'સૌથી વહેલી delivery {slot} ઉપલબ્ધ છે. એ ચાલશે?', greetingResponse: 'નમસ્તે! હું તમારી કેવી રીતે મદદ કરી શકું?' },
+  'pa-IN': { anyMoreQuestions: 'ਤੁਹਾਡਾ ਕੋਈ ਹੋਰ ਸਵਾਲ ਹੈ?', mayEndCall: 'ਕੀ ਮੈਂ ਹੁਣ call ਖ਼ਤਮ ਕਰ ਸਕਦਾ ਹਾਂ?', askOtherQuestion: 'ਜ਼ਰੂਰ, ਹੋਰ ਕੀ ਮਦਦ ਕਰਾਂ?', earliestSlot: 'ਸਭ ਤੋਂ ਛੇਤੀ delivery {slot} ਉਪਲਬਧ ਹੈ। ਕੀ ਇਹ ਠੀਕ ਹੈ?', greetingResponse: 'ਸਤ ਸ੍ਰੀ ਅਕਾਲ! ਮੈਂ ਤੁਹਾਡੀ ਕੀ ਮਦਦ ਕਰ ਸਕਦਾ ਹਾਂ?' },
+  'od-IN': { anyMoreQuestions: 'ଆପଣଙ୍କର ଆଉ କିଛି ପ୍ରଶ୍ନ ଅଛି କି?', mayEndCall: 'ମୁଁ ଏବେ call ଶେଷ କରିପାରିବି କି?', askOtherQuestion: 'ନିଶ୍ଚୟ, ଆଉ କ’ଣ ସାହାଯ୍ୟ କରିବି?', earliestSlot: 'ସବୁଠାରୁ ଶୀଘ୍ର delivery {slot} ଉପଲବ୍ଧ। ଏହା ଠିକ୍ କି?', greetingResponse: 'ନମସ୍କାର! ମୁଁ କିପରି ସାହାଯ୍ୟ କରିପାରିବି?' },
+};
+
+const BROWSE_RESPONSES = {
+  'hi-IN': { catalogDisplayed: 'ये products अभी stock में हैं।' },
+  'en-IN': { catalogDisplayed: 'Here are the products currently in stock.' },
+  'kn-IN': { catalogDisplayed: 'ಈಗ stock ನಲ್ಲಿ ಇರುವ products ಇವು.' },
+  'ta-IN': { catalogDisplayed: 'இப்போது stock-ல் உள்ள products இவை.' },
+  'te-IN': { catalogDisplayed: 'ఇప్పుడు stock లో ఉన్న products ఇవి.' },
+  'bn-IN': { catalogDisplayed: 'এখন stock-এ থাকা products এগুলো।' },
+  'ml-IN': { catalogDisplayed: 'ഇപ്പോൾ stock-ിലുള്ള products ഇവയാണ്.' },
+  'mr-IN': { catalogDisplayed: 'आत्ता stock मध्ये असलेले products हे आहेत.' },
+  'gu-IN': { catalogDisplayed: 'હાલ stock માં રહેલા products આ છે.' },
+  'pa-IN': { catalogDisplayed: 'ਹੁਣ stock ਵਿੱਚ ਮੌਜੂਦ products ਇਹ ਹਨ।' },
+  'od-IN': { catalogDisplayed: 'ବର୍ତ୍ତମାନ stock ରେ ଥିବା products ଏଗୁଡ଼ିକ।' },
+};
+
+export const TEMPLATES = Object.fromEntries(Object.entries(BASE).map(([code, t]) => [code, { ...t, ...FOLLOWUP[code], ...CLOSING[code], ...BROWSE_RESPONSES[code] }]));

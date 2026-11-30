@@ -28,8 +28,8 @@ The main risk is trust: a wrong price or a sofa that is already sold. So:
 
 ## 3. Users and screens
 
-### 3.1 Setup screen (vendor)
-- Choose the starting (greeting) language from the 11 supported.
+### 3.1 Settings screen (vendor)
+- Choose separate starting (greeting) languages for calls and in-app chats from the 11 supported.
 - Configure the confidence threshold (default 0.6), the silence timers (6s prompt, 15s end), and the "Simulate noise" default.
 - Choose the owner summary language.
 

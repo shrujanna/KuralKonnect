@@ -17,6 +17,7 @@ const SIZE = ['size', 'kitna bada', 'dimension', 'kitni lambai', 'width', 'lengt
 const MATERIAL = ['material', 'wood', 'kis cheez', 'kya bana', 'made of', 'fabric', 'लकड़ी', 'मटेरियल', 'ಮರ', 'மரம்', 'చెక్క', 'কাঠ'];
 const COLOUR = ['which colour', 'which color', 'kaunse colour', 'kaun sa colour', 'other colour', 'colour options', 'color options', 'kya colour', 'रंग'];
 const DELIV_CHARGE = ['delivery charge', 'delivery charges', 'delivery kitna', 'delivery cost', 'delivery fee', 'delivery free', 'charges kitne'];
+const BROWSE = ['what do you have', 'what have you got', 'what do you sell', 'what products', 'what items', 'what can i buy', 'show me what you have', 'show me products', 'show me items', 'available products', 'what is available', "what's available", 'what is in stock', 'kya available hai', 'aapke paas kya hai', 'ನಿಮ್ಮಲ್ಲಿ ಏನಿದೆ', 'ಏನು ಲಭ್ಯವಿದೆ', 'என்ன கிடைக்கும்', 'మీ దగ్గర ఏముంది', 'আপনাদের কী আছে', 'നിങ്ങളുടെ പക്കൽ എന്തുണ്ട്', 'તમારી પાસે શું છે', 'ਤੁਹਾਡੇ ਕੋਲ ਕੀ ਹੈ', 'ଆପଣଙ୍କ ପାଖରେ କଣ ଅଛି'];
 const STOCK_Q = ['kitne piece', 'how many', 'kitne hain', 'stock kitna', 'how many in stock'];
 const AVAIL = ['available', 'hai kya', 'milega', 'milegi', 'do you have', 'in stock', 'stock', 'ide', 'irukka', 'undi', 'आहे का', 'उपलब्ध', 'ಇದೆಯಾ', 'இருக்கா', 'ఉందా'];
 
@@ -91,7 +92,7 @@ export function parseUtterance(text, ctx = {}) {
   if (has(t, BARGAIN.map(norm))) intent = 'bargain';
   else if (has(t, COMPLAINT.map(norm))) intent = 'complaint';
   else if (has(t, HUMAN.map(norm))) intent = 'ask_human';
-  else if (/catalog|catalogue|photos? bhej|कैटलॉग|ಕ್ಯಾಟಲಾಗ್/i.test(raw)) intent = 'request_catalog';
+  else if (/catalog|catalogue|photos? bhej|कैटलॉग|ಕ್ಯಾಟಲಾಗ್/i.test(raw) || has(t, BROWSE.map(norm))) intent = 'request_catalog';
   else if (has(t, PAYMENT.map(norm))) intent = 'payment_question';
   else if (topicsOf(raw).length) intent = 'general_query';
   else if (has(t, DELIV_CHARGE.map(norm))) { intent = 'ask_detail'; entities.detail = 'delivery_charge'; }

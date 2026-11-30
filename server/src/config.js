@@ -8,6 +8,7 @@ export const config = {
   llmPrimary: env.LLM_PRIMARY || 'gemini',
   keys: {
     sarvam: env.SARVAM_API_KEY || '',
+    elevenlabs: env.ELEVENLABS_API_KEY || '',
     gemini: env.GEMINI_API_KEY || '',
     groq: env.GROQ_API_KEY || '',
   },
@@ -17,6 +18,8 @@ export const config = {
     sttModel: env.SARVAM_STT_MODEL || 'saaras:v4',
     ttsModel: env.SARVAM_TTS_MODEL || 'bulbul:v3',
     ttsSpeaker: env.SARVAM_TTS_SPEAKER || 'shubh',
+    elevenlabsTts: env.ELEVENLABS_TTS_MODEL || 'eleven_v4_turbo',
+    elevenlabsVoiceId: env.ELEVENLABS_VOICE_ID || '',
   },
   twilio: {
     sid: env.TWILIO_ACCOUNT_SID || '',
@@ -30,7 +33,8 @@ export const config = {
     payee: env.DEMO_PAYEE || 'Sharma Furniture (DEMO)',
   },
   defaults: {
-    startLang: 'hi-IN',
+    callStartLang: 'hi-IN',
+    chatStartLang: 'hi-IN',
     ownerLang: 'en-IN',
     confThreshold: num(env.CONF_THRESHOLD, 0.6),
     silencePromptMs: 6000,

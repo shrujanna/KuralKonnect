@@ -2,7 +2,11 @@
 
 Last updated: 2026-11-29 (update 6). Status: **owner follow-up features built; 38 tests pass in mock mode; both screens clicked through in headless Chrome in mock mode (last run before the model-name fix). Gemini, Groq and Sarvam adapters tested live on small samples. Twilio trial delivers its sample template but rejects the app's own text, so the app's WhatsApp messages stay simulated. NOT yet verified: a full spoken call with a real microphone and speakers.** Work is on branch `mock_implement`.
 
-Tan: Added `npm run demo` to start the app with mock providers forced on, and documented the simulated demo flow using `98765 43210` as an in-app-only caller number. No personal number or provider account is needed; WhatsApp stays simulated.
+Tan: Added `npm run demo` to start the app with mock providers forced on. No personal number or provider account is needed; WhatsApp stays simulated.
+
+Tan: Added a WhatsApp-inspired in-app chat at `/chat`, with typed messaging, optional Sarvam voice notes, and read-aloud replies. Added a no-number simulated browser call at `/caller` and an owner reply path that delivers reviewed answers into active in-app chats or simulated calls. Updated the demo guide; provider integrations remain optional and demo mode keeps messaging in-app.
+
+Tan: Added `npm run voice-demo` to enable configured Sarvam/Gemini/Groq providers for voice input and generated audio while retaining number-free in-app chat and browser calls. `npm run demo` remains fully mocked.
 
 Legend: `[ ]` todo, `[~]` in progress, `[x]` done.
 
@@ -162,3 +166,14 @@ Boxes stay unticked until reviewed or tested with real speakers. Generated-audio
 - 2026-11-29 (update 4): Added the owner follow-up features (design §13), fixed the bugs listed above, added feature, API/WebSocket and Twilio-adapter tests, and ran a browser check.
 - 2026-11-29 (update 5): Callbacks now also send the reply as a WhatsApp copy, whether or not the call connects.
 - 2026-11-29 (update 6): Tested the live services on small samples, fixed the retired Gemini and Groq model names, and found that the Twilio trial rejects the app's custom WhatsApp text (Phase 11). All 38 mock tests pass after the fix.
+- Tan: Added `npm run voice-demo` so the app loads configured Sarvam/Gemini/Groq providers instead of forced mocks while keeping calls simulated and number-free.
+- Tan: Kept the call microphone off while the agent is generating or speaking, and made the closing flow ask whether the caller has more questions, request permission to end, then hang up after the farewell finishes.
+- Tan: Owner-approved payment instructions now appear as a payment card in the customer's still-open in-app chat/call, including the demo QR disclaimer. The booking row reports whether instructions appeared in-app, were sent by WhatsApp, or could not be delivered.
+- Tan: Restyled the simulated call page with the in-app chat's WhatsApp-inspired header, background, message bubbles, welcome card, and compact composer; kept call duration/status and a visible end-call action.
+- Tan: Fixed low-contrast call transcript text in dark-mode browsers by applying explicit foreground and light-theme colors inside the WhatsApp-style messenger.
+- Tan: When a caller asks for the earliest/soonest delivery while choosing a date, the agent now offers the first open delivery slot and waits for yes/no before using it; declining returns to asking for the caller's preferred date. Added localized offer wording for all supported languages.
+- Tan: Chat now treats short greetings as greetings with a localized response instead of escalating them as unknown questions. Message bubbles reserve enough width for a non-wrapping timestamp, fixing overlap on short replies.
+- Tan: Replaced the visible Setup nav item with a top-right settings gear, added gear access in chat/call headers, and split the opening-language preference into independent call and chat settings.
+- Tan: Kept the settings gear in the main app navigation only; removed it from chat and call headers per UI feedback.
+- Tan: Broad product-browsing questions such as “what do you have?” now show in-stock product cards in the in-app conversation instead of being handed to the owner; expanded catalog intent guidance and added localized in-app catalog introductions.
+- Tan: Replaced the chat voice-message emoji with an outlined microphone icon matching the provided reference.

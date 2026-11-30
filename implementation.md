@@ -73,7 +73,7 @@ NeedsYou { id, callId, reason, summary, status: "open"|"done", ts }
 PendingChange { id, changes:[{productId, field, from, to}], status }
 OutboundMessage { id, callId, kind: "summary"|"followup", lang, text, ts }
 Demand { id, callId, query: {category?, colour?, name?}, available: bool, outcome }
-Settings { startLang, ownerLang, confThreshold, silencePromptMs, silenceEndMs, noiseDefault }
+Settings { callStartLang, chatStartLang, ownerLang, confThreshold, silencePromptMs, silenceEndMs, noiseDefault }
 ```
 
 ## 4. API and WebSocket contracts

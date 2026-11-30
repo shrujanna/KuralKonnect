@@ -27,7 +27,7 @@ Rules:
 - detailField: when the caller says which detail is wrong or gives a corrected value (product, quantity, date, locality).
 - provide_name: when context pendingType is "name" and the caller gives a name -> entities.name.
 - sentences: split the utterance into sentences; for each, list the languages used (e.g. ["kn-IN","en-IN"] for Kannada+English).
-- general_query = a question about the shop or its policies (timings, warranty, returns, assembly, address, payment methods ...). request_catalog = asks to be sent a catalog, photos or the list of what is available (set category if said).
+- general_query = a question about the shop or its policies (timings, warranty, returns, assembly, address, payment methods ...). request_catalog = asks to be sent a catalog, photos, or asks broadly what products/items are available (e.g. "what do you have?"; set category if said).
 - noteId: context.shopNotes lists the owner's approved shop details. For general_query, payment_question, out_of_scope, or ask_detail "other", set noteId to the id of the ONE note that directly and fully answers the question. If no note does, noteId is null; never pick a merely related note. A note can never confirm that a payment was received or grant a discount.
 - If you cannot tell, intent "unclear". Output JSON only.`;
 

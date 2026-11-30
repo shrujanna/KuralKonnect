@@ -18,15 +18,30 @@ const HANDOFF_INTENTS = { bargain: 'bargaining', complaint: 'complaint', ask_hum
 // Questions that owner-approved shop details may answer.
 const INFO_INTENTS = ['general_query', 'payment_question', 'out_of_scope'];
 const LOOKS_LIKE_QUESTION = /\?|^\s*(what|how|which|when|where|why|is|are|can|do|does|will)\b|\b(kya|kitna|kitne|kitni|kab|kaun|kahan|kaise)\b/i;
+const EARLIEST_DELIVERY = /\b(earliest|soonest|as soon as possible|as early as possible|first available|when can (?:you|we) deliver|when can it arrive|jaldi se jaldi|jald se jald|sabse (?:jaldi|pehle))\b/i;
+const GREETING = /^(?:hi|hello|hey|hiya|namaste|namaskar|salaam|assalamu alaikum|good morning|good afternoon|good evening|नमस्ते|नमस्कार|ನಮಸ್ಕಾರ|ನಮಸ್ತೆ|வணக்கம்|నమస్కారం|নমস্কার|হ্যালো|നമസ്കാരം|ഹലോ|ਸਤ ਸ੍ਰੀ ਅਕਾਲ|ਨਮਸਤੇ|નમસ્તે|નમસ્કાર|ନମସ୍କାର)[\s!,.?।॥]*$/iu;
+const BROWSE_PHRASES = [
+  'what do you have', 'what have you got', 'what do you sell', 'what products do you have', 'what products are available',
+  'what items do you have', 'what items are available', 'what can i buy', 'show me what you have', 'show me products',
+  'show me items', 'show me options', 'show me the catalog', 'show me the catalogue', 'available products',
+  'what is available', "what's available", 'what is in stock', 'kya available hai', 'aapke paas kya hai',
+  'ನಿಮ್ಮಲ್ಲಿ ಏನಿದೆ', 'ಏನು ಲಭ್ಯವಿದೆ', 'என்ன கிடைக்கும்', 'మీ దగ్గర ఏముంది', 'আপনাদের কী আছে',
+  'നിങ്ങളുടെ പക്കൽ എന്തുണ്ട്', 'તમારી પાસે શું છે', 'ਤੁਹਾਡੇ ਕੋਲ ਕੀ ਹੈ', 'ଆପଣଙ୍କ ପାଖରେ କଣ ଅଛି',
+];
+const wantsProductBrowse = (text) => {
+  const normalized = String(text).toLowerCase().replace(/[?!.,]/g, ' ').replace(/\s+/g, ' ').trim();
+  return BROWSE_PHRASES.some((phrase) => normalized.includes(phrase));
+};
 
 export class CallSession {
   /** @param {object} opts  {id, startLang, phone, now} */
-  constructor({ id = nextId('CALL'), startLang, phone = null, now = () => new Date() } = {}) {
+  constructor({ id = nextId('CALL'), startLang, phone = null, channel = 'call', now = () => new Date() } = {}) {
     this.now = now;
     this.settings = { ...store.settings };
-    const start = normLang(startLang || this.settings.startLang);
+    const channelStartLang = channel === 'chat' ? this.settings.chatStartLang : this.settings.callStartLang;
+    const start = normLang(startLang || channelStartLang || this.settings.startLang);
     this.call = {
-      id, startedAt: Date.now(), endedAt: null, startLang: start, mainLang: start, status: 'active',
+      id, channel, startedAt: Date.now(), endedAt: null, startLang: start, mainLang: start, status: 'active',
       turns: [], flags: [], summaries: {}, needsIds: [], orderId: null, summarySent: false, callbackPromised: false,
       phone, answers: [], questions: [], catalogSent: null, detailsMessageId: null,
       noise: false, discussed: [],
@@ -170,17 +185,46 @@ export class CallSession {
     const yn = lexicalYesNo(raw);
     const p = this.pending;
 
+    // Greetings are social turns, not product questions that need an owner handoff.
+    if (GREETING.test(String(raw).trim())) return [say(lang, 'greetingResponse')];
+    // Broad product-browsing requests should show the in-stock catalog in the app.
+    if (wantsProductBrowse(raw)) {
+      const replies = await this.sendCatalog(e.category, true);
+      return [...replies, ...(['name', 'confirm', 'field'].includes(p?.type) ? await this.reprompt() : [])];
+    }
+
     // A side question during booking: answer it, then repeat what we were waiting for.
     if (['name', 'confirm', 'field'].includes(p?.type) && INFO_INTENTS.includes(nlu.intent) && yn === null) {
       return [...await this.answerFromNotes(nlu, raw), ...await this.reprompt()];
     }
 
     // Pending-state handlers first (deterministic yes/no where it matters).
+    if (p?.type === 'moreQuestions') {
+      if (yn === 'no' || ['goodbye', 'accept_summary', 'decline_summary'].includes(nlu.intent)) {
+        this.pending = { type: 'closeConfirm' };
+        return [say(lang, 'mayEndCall')];
+      }
+      if (yn === 'yes') { this.pending = null; return [say(lang, 'askOtherQuestion')]; }
+      this.pending = null;
+      return this.route(nlu, raw);
+    }
+    if (p?.type === 'closeConfirm') {
+      if (yn === 'yes') return this.close();
+      if (yn === 'no') { this.pending = null; return [say(lang, 'askOtherQuestion')]; }
+      if (LOOKS_LIKE_QUESTION.test(raw)) { this.pending = null; return this.route(nlu, raw); }
+      return [say(lang, 'mayEndCall')];
+    }
+    // If we're asking for a preferred date and the caller asks for the earliest,
+    // look up the soonest open slot and ask whether to use it.
+    if (EARLIEST_DELIVERY.test(raw)) return this.offerEarliestSlot();
     if (p?.type === 'confirm') return this.onConfirm(yn, nlu, raw);
     if (p?.type === 'name' && !HANDOFF_INTENTS[nlu.intent]) return this.onName(nlu, raw);
     if (p?.type === 'which' && !HANDOFF_INTENTS[nlu.intent]) return this.onWhich(nlu, raw);
     if (p?.type === 'slotOffer' && !HANDOFF_INTENTS[nlu.intent]) {
-      if (yn === 'yes') { this.cart.slot = p.slot; this.cart.dateISO = p.slot.date; this.pending = null; return this.advanceBooking(); }
+      if (yn === 'yes') {
+        this.cart.slot = p.slot; this.cart.dateISO = p.slot.date; this.pending = null;
+        return this.cart.productId ? this.advanceBooking() : [say(lang, 'askProduct')];
+      }
       if (yn === 'no') { this.pending = null; return [say(lang, 'askDate')]; }
     }
 
@@ -226,8 +270,9 @@ export class CallSession {
     }
 
     switch (nlu.intent) {
-      case 'goodbye': return this.close();
-      case 'accept_summary': case 'decline_summary': return this.close();
+      case 'goodbye': case 'accept_summary': case 'decline_summary':
+        this.pending = { type: 'moreQuestions' };
+        return [say(lang, 'anyMoreQuestions')];
       case 'confirm_yes':
         if (this.focus && avail(this.focus) > 0) return this.startBooking(e); // "haan, book kar do"
         return [say(lang, 'askProduct')];
@@ -374,6 +419,14 @@ export class CallSession {
   pickSlot() {
     if (this.cart.slot && this.cart.slot.booked < this.cart.slot.capacity) return { status: 'ok', slot: this.cart.slot, exact: true };
     return findSlot({ dateISO: this.cart.dateISO, timeOfDay: this.cart.timeOfDay });
+  }
+
+  offerEarliestSlot() {
+    const lang = this.call.mainLang;
+    const result = findSlot();
+    if (result.status === 'none') return this.handoff('no delivery slot open', '');
+    this.pending = { type: 'slotOffer', slot: result.slot };
+    return [say(lang, 'earliestSlot', { slot: slotLabel(result.slot, lang, this.now()) })];
   }
 
   // ---------- follow-ups (inventory only) ----------
@@ -538,7 +591,7 @@ export class CallSession {
     // Stock may have changed while we talked: never promise what isn't there.
     if (avail(p) < c.qty) { this.pending = null; return this.presentProduct(p, {}, false); }
     if (c.slot.booked >= c.slot.capacity) { this.pending = null; c.slot = null; return this.advanceBooking(); }
-    const order = createOrder({ callId: this.call.id, callerName: c.name, phone: this.call.phone, product: p, qty: c.qty, locality: c.locality, slot: c.slot, lang });
+    const order = createOrder({ callId: this.call.id, callerName: c.name, phone: this.call.phone, channel: this.call.channel, product: p, qty: c.qty, locality: c.locality, slot: c.slot, lang });
     this.call.orderId = order.id;
     this.pending = null;
     logDemand({ callId: this.call.id, label: p.name, productId: p.id, available: true, outcome: 'booked' });
@@ -590,10 +643,17 @@ export class CallSession {
   }
 
   // ---------- catalog ----------
-  async sendCatalog(category) {
+  async sendCatalog(category, allCategories = false) {
     const lang = this.call.mainLang;
-    const items = catalogItems(category || this.focus?.category || null);
-    if (!items.length || !this.call.phone) return this.askOwner('Caller asked for a catalog', 'Catalog could not be sent');
+    const selectedCategory = category || (allCategories ? null : this.focus?.category || null);
+    const items = catalogItems(selectedCategory, !this.call.phone && !selectedCategory ? 12 : 5);
+    if (!items.length) return this.askOwner('Caller asked for a catalog', 'Catalog could not be sent');
+    if (!this.call.phone) {
+      this.call.catalogSent = items.map((p) => p.name);
+      items.forEach((p) => this.card('product', { product: this.pub(p) }));
+      store.touchCall(this.call);
+      return [say(lang, 'catalogDisplayed')];
+    }
     const common = { callId: this.call.id, phone: this.call.phone, lang, kind: 'catalog' };
     const messages = [await sender.send({ ...common, text: render(lang, 'waCatalog') })];
     for (const p of items) {
@@ -609,7 +669,7 @@ export class CallSession {
   close() {
     this.pending = null;
     this.closeAfterSpeech = true;
-    return [say(this.call.mainLang, this.call.phone ? 'byeSend' : 'bye')];
+    return [say(this.call.mainLang, this.call.channel === 'chat' ? 'bye' : this.call.phone ? 'byeSend' : 'bye')];
   }
 
   // ---------- facts & summaries ----------
@@ -645,7 +705,7 @@ export class CallSession {
     this.call.summaries[lang] = r.text;
     this.call.oneLine = r.text;
     store.touchCall(this.call);
-    if (!this.call.phone) return;
+    if (!this.call.phone || this.call.channel === 'chat') return;
     const to = this.call.mainLang;
     const text = (await llm.summarize(facts, to, 'caller')).text;
     const msg = await sender.send({ callId: this.call.id, phone: this.call.phone, lang: to, text, kind: 'summary' });
@@ -671,7 +731,7 @@ export class CallSession {
     if (dup) return dup;
     const n = store.addNeed({
       id: nextId('NEED'), callId: this.call.id, type, reason, status: 'open', ts: Date.now(),
-      phone: this.call.phone, callerName: this.cart.name || null, lang: this.call.mainLang,
+      phone: this.call.phone, channel: this.call.channel, callerName: this.cart.name || null, lang: this.call.mainLang,
       productName: this.focus?.name || null, replies: [], ...extra,
     });
     this.call.needsIds.push(n.id);
@@ -686,13 +746,32 @@ export class CallSession {
       try { audio = await synthesize({ text: r.speech, lang: r.lang }); } catch { /* text-only */ }
       this.cb.onAgent?.({ turn, audio, lang: r.lang });
     }
+    this.cb.onBatchDone?.();
     if (this.closeAfterSpeech) { this.closeAfterSpeech = false; this.closing = true; this.clearTimers(); this.cb.onClosing?.(); }
+  }
+
+  /** Show an owner-approved order update in the caller's still-open in-app view. */
+  async orderUpdate(text, lang, payment = null) {
+    const turn = this.addTurn({ who: 'agent', text, speech: text, lang, langMix: [lang], key: 'order_update' });
+    let audio = null;
+    try { audio = await synthesize({ text, lang }); } catch { /* text remains visible */ }
+    this.cb.onAgent?.({ turn, audio, lang });
+    if (payment) this.card('payment', { payment });
+    this.cb.onBatchDone?.();
+  }
+
+  /** Deliver an owner-approved reply to a live in-app chat or simulated call. */
+  async ownerReply(text) {
+    if (this.ended) return false;
+    const lang = this.call.mainLang;
+    await this.agentSay([{ key: 'owner_reply', lang, speech: text, display: text }]);
+    return true;
   }
 
   // ---------- silence handling ----------
   startSilenceTimers() {
     // One silence stretch per caller turn: the "Aap line par hain?" prompt finishing must not restart the clock.
-    if (this.silenceActive || this.closing || this.ended || this.call.status !== 'active') return;
+    if (this.call.channel === 'chat' || this.silenceActive || this.closing || this.ended || this.call.status !== 'active') return;
     this.silenceActive = true;
     const s = this.settings;
     this.timers.prompt = setTimeout(() => {

@@ -50,6 +50,17 @@ export function OrderCard({ order: o }) {
   );
 }
 
+export function PaymentCard({ payment: p }) {
+  return (
+    <div className="card summary payment-card">
+      <div className="ctitle">Payment details · demo only</div>
+      <p>{p.text}</p>
+      {p.image && <img src={p.image} alt="Sample QR code; not a payment QR" />}
+      <small>This sample QR cannot accept payments.</small>
+    </div>
+  );
+}
+
 export function WhatsAppPreview({ messages }) {
   return (
     <div className="wa">

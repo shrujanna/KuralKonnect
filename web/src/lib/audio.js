@@ -134,6 +134,7 @@ export function createPlayer({ onStart, onIdle }) {
   };
   return {
     push(item) { queue.push(item); next(); },
+    isBusy() { return busy || queue.length > 0; },
     stop() { queue.length = 0; busy = false; try { current?.pause(); speechSynthesis?.cancel(); } catch { /* */ } },
   };
 }

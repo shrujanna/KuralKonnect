@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "npm-run-all --parallel dev:server dev:web",
     "demo": "MOCK_PROVIDERS=1 npm run dev",
+    "voice-demo": "MOCK_PROVIDERS=0 npm run dev",
     "dev:server": "npm run dev -w server",
     "dev:web": "npm run dev -w web",
     "test": "npm test -w server",

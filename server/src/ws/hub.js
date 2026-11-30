@@ -8,6 +8,7 @@ import { normPhone } from '../agent/phone.js';
 import { registerScreen, answerCallback, declineCallback } from './callbacks.js';
 
 export const sessions = new Map(); // callId -> CallSession
+export const hasCallClient = (callId) => (callSockets.get(callId)?.size || 0) > 0;
 const owners = new Set();
 const callSockets = new Map(); // callId -> Set<ws>
 
@@ -44,9 +45,11 @@ export function attachHub(server) {
         } else if (m.type === 'caller.activity' && myCall) {
           sessions.get(myCall)?.callerActivity(m.kind);
         } else if (m.type === 'call.start' && !myCall) {
-          const phone = normPhone(m.phone);
-          if (!phone) return send(ws, { type: 'error', payload: { message: 'Enter a valid WhatsApp number to call.' } });
-          const s = new CallSession({ startLang: normLang(m.startLang || store.settings.startLang), phone });
+          const channel = m.channel === 'chat' ? 'chat' : 'call';
+          const phone = channel === 'chat' ? null : normPhone(m.phone);
+          if (channel === 'call' && !phone && m.simulated !== true) return send(ws, { type: 'error', payload: { message: 'Enter a valid WhatsApp number to call.' } });
+          const channelStartLang = channel === 'chat' ? store.settings.chatStartLang : store.settings.callStartLang;
+          const s = new CallSession({ startLang: normLang(m.startLang || channelStartLang || store.settings.startLang), phone, channel });
           myCall = s.call.id;
           sessions.set(myCall, s);
           if (!callSockets.has(myCall)) callSockets.set(myCall, new Set());
@@ -55,6 +58,7 @@ export function attachHub(server) {
           s.on({
             onTurn: (turn) => toCall(myCall, { type: 'turn', payload: turn }),
             onAgent: ({ turn, audio, lang }) => toCall(myCall, { type: 'agent.audio', payload: { turnId: turn.id, text: turn.text, speech: turn.speech, lang, audio } }),
+            onBatchDone: () => toCall(myCall, { type: 'agent.batch.done', payload: {} }),
             onCard: (card) => toCall(myCall, { type: 'card', payload: card }),
             onClosing: () => toCall(myCall, { type: 'call.closing', payload: {} }),
             onEnded: (call) => toCall(myCall, { type: 'call.ended', payload: { status: call.status, summarySent: call.summarySent } }),
