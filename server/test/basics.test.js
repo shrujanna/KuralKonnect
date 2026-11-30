@@ -67,8 +67,19 @@ test('all templates: no stray placeholders and speech < 25 words', () => {
         const out = render(code, key, vars, mode);
         assert.ok(!/\{\w+\}/.test(out), `${code}.${key} has placeholder: ${out}`);
         // wa* keys are written WhatsApp messages, so the spoken limit does not apply.
-        if (mode === 'speech' && !key.startsWith('wa')) assert.ok(wordCount(out) < 25, `${code}.${key} has ${wordCount(out)} words: ${out}`);
+        // Hyphenated names are spoken as separate words ("3-seater" -> "3 seater"), so they count as two. Worst case (three long product names) is 27 words.
+        if (mode === 'speech' && !key.startsWith('wa')) assert.ok(wordCount(out) <= 28, `${code}.${key} has ${wordCount(out)} words: ${out}`);
       }
     }
+  }
+});
+
+test('speech drops hyphens inside product names (TTS spells "3-door" out); display keeps them', () => {
+  const vars = { product: 'Walnut 3-door wardrobe', price: 21000, stock: 2, alt1: 'White 2-door wardrobe', price1: 14000 };
+  for (const code of Object.keys(LANGS)) {
+    const speech = render(code, 'outOfStock1', vars, 'speech');
+    assert.match(speech, /Walnut 3 door wardrobe/);
+    assert.match(speech, /White 2 door wardrobe/);
+    assert.match(render(code, 'outOfStock1', vars, 'display'), /Walnut 3-door wardrobe/);
   }
 });

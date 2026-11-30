@@ -54,7 +54,7 @@ api.post('/owner/speak', async (req, res) => {
 
 api.post('/ui-translations', async (req, res) => {
   const lang = normLang(req.body?.lang, 'en-IN');
-  const strings = Array.isArray(req.body?.strings) ? req.body.strings.slice(0, 180).map((s) => String(s).slice(0, 240)) : [];
+  const strings = Array.isArray(req.body?.strings) ? req.body.strings.slice(0, 300).map((s) => String(s).slice(0, 240)) : [];
   if (!strings.length) return res.status(400).json({ error: 'strings required' });
   if (lang === 'en-IN') return res.json({ strings });
   const translated = await llm.translateInterface(strings, lang);

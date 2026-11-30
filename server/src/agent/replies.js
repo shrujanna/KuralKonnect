@@ -12,9 +12,13 @@ function fill(tpl, vars, lang, mode) {
     if (MONEY_KEYS.has(k) && typeof v === 'number') {
       return mode === 'speech' ? moneySpeech(v, lang.code, lang.rupees) : moneyDisplay(v);
     }
-    return String(v);
+    return mode === 'speech' ? spokenName(v) : String(v);
   });
 }
+
+// TTS spells out hyphenated words ("3-door" -> "3, d, o, o, r"), so speak "3 door".
+// Only inserted values are changed: hyphens in the templates themselves (e.g. Tamil "stock-ல்") are grammar.
+const spokenName = (v) => String(v).replace(/(?<=[\p{L}\p{N}])-(?=[\p{L}\p{N}])/gu, ' ');
 
 export function render(langCode, key, vars = {}, mode = 'display') {
   const lang = LANGS[langCode] || LANGS['en-IN'];

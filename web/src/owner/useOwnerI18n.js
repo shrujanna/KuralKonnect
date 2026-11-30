@@ -62,8 +62,11 @@ export const OWNER_UI_COPY = [
   "You're all caught up. Nothing needs your attention.",
 ];
 
+// The list above repeats some strings; translate each once (the API accepts a limited batch).
+const UNIQUE_COPY = [...new Set(OWNER_UI_COPY)];
+
 export function useOwnerI18n() {
-  const [lang, setLang] = useState(() => localStorage.getItem('kk-owner-ui-lang') || 'en-IN');
+  const [lang, setLang] = useState(() => { try { return localStorage.getItem('kk-owner-ui-lang') || 'en-IN'; } catch { return 'en-IN'; } });
   const [map, setMap] = useState({});
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -77,16 +80,21 @@ export function useOwnerI18n() {
       if (cached && OWNER_UI_COPY.every((s) => typeof cached[s] === 'string')) { setMap(cached); setLoading(false); return undefined; }
     } catch { /* stale cache */ }
     setLoading(true);
-    fetch('/api/ui-translations', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ lang, strings:OWNER_UI_COPY }) })
+    fetch('/api/ui-translations', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ lang, strings:UNIQUE_COPY }) })
       .then(async (r) => { const j = await r.json(); if (!r.ok) throw new Error(j.error || 'Translation unavailable'); return j; })
       .then((j) => {
         if (!active) return;
-        const next = Object.fromEntries(OWNER_UI_COPY.map((s, i) => [s, j.strings[i]]));
-        setMap(next); localStorage.setItem(cacheKey, JSON.stringify(next));
+        const next = Object.fromEntries(UNIQUE_COPY.map((s, i) => [s, j.strings[i]]));
+        setMap(next);
+        try { localStorage.setItem(cacheKey, JSON.stringify(next)); } catch { /* cache is optional */ }
       }).catch(() => { if (active) { setMap({}); setError('Translation service unavailable. Interface language remains English.'); } }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [lang]);
-  const changeLang = useCallback((code) => { setMap({}); setError(''); localStorage.setItem('kk-owner-ui-lang', code); setLang(code); }, []);
+  const changeLang = useCallback((code) => {
+    setMap({}); setError('');
+    try { localStorage.setItem('kk-owner-ui-lang', code); } catch { /* preference just won't persist */ }
+    setLang(code);
+  }, []);
   const t = useCallback((text) => map[text] || text, [map]);
   return { uiLang:lang, setUiLang:changeLang, uiTranslationLoading:loading, uiTranslationError:error, t };
 }

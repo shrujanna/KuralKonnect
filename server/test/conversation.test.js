@@ -106,10 +106,14 @@ test('misheard detail: "no" asks which, re-asks only that', async () => {
   assert.equal(store.orders[0].total, 24300);
 });
 
-test('close: no permission question; call details go to the customer, summary to the owner', async () => {
+test('close: asks for more questions, then permission to end; call details go to the customer, summary to the owner', async () => {
   const { say, store, s, log } = newCall('en-IN');
   await say('grey sofa available? deliver tomorrow to Indiranagar');
-  assert.match(await say('thank you'), /send these call details on WhatsApp/);
+  assert.match(await say('thank you'), /any other questions/);
+  assert.ok(!log.closing);
+  assert.match(await say('no'), /okay if I end the call/);
+  assert.ok(!log.closing);
+  assert.match(await say('yes'), /send these call details on WhatsApp/);
   assert.ok(log.closing);
   await s.end();
   assert.ok(s.call.summarySent);

@@ -21,8 +21,8 @@ export default function ShopDetails({ notes, voiceOn, t = (s) => s, voiceDraft }
       } else if (file.type.startsWith('audio/') || file.type.startsWith('video/')) {
         if (!voiceOn) throw new Error(t('Audio files need a Sarvam key. Upload a .txt file instead.'));
         setStatus(t('Listening to the file…'));
-        const t = await transcribeAudio(file);
-        add(t.text, t.lang);
+        const heard = await transcribeAudio(file);
+        add(heard.text, heard.lang);
       } else throw new Error(t('Use an audio file, .txt or .md (PDF and Word are not supported).'));
     } catch (x) { setErr(x.message); }
     setStatus('');
