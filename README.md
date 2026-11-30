@@ -5,12 +5,22 @@ Design: `design.md` · Build plan: `implementation.md` · Status: `progress.md`.
 
 ## Run
 
+Create a root `.env` from `.env.example` if you do not already have one, then add the provider keys you want to use. Do not replace an existing `.env` with the example file; it may contain your local credentials.
+
 ```bash
 npm install
-npm run dev               # server :3001 (images also on :3002), web :5173
+npm run voice-demo        # configured providers; server :3001, web :5173, media :3002
 ```
 
-For the fully simulated demo, run `npm run demo`. It forces mock providers even if `.env` contains real keys. To use configured voice and language providers while keeping calls in-app and number-free, run `npm run voice-demo`.
+`npm run voice-demo` forces real-provider mode (`MOCK_PROVIDERS=0`) while keeping calls simulated and number-free. Restart it after changing `.env`. For a fully simulated demo, run `npm run demo`; it forces mock providers even if `.env` contains real keys. `npm run dev` also starts the server and web app in parallel and uses the mode configured in `.env`.
+
+### Voice setup
+
+- `SARVAM_API_KEY` enables speech recognition and Sarvam voice for the chat and call demos.
+- `GEMINI_API_KEY` or `GROQ_API_KEY` enables intent parsing, language detection, and translation for spoken owner replies.
+- `ELEVENLABS_API_KEY` enables ElevenLabs voice replies in the owner dashboard. Set `ELEVENLABS_VOICE_ID` to `EXAVITQu4vr4xnSDxMaL` (Sarah, the configured warm female voice) and keep `ELEVENLABS_TTS_MODEL=eleven_v4_turbo`.
+- Owner talk-back tries ElevenLabs first and falls back to the browser voice if ElevenLabs audio is unavailable. Chat and call audio continue using Sarvam, then the browser voice as fallback.
+- Keep API keys in the server-side root `.env`; do not put them in web code. If you use a restricted ElevenLabs key, allow text-to-speech access.
 
 - Owner dashboard: http://localhost:5173/owner (setup at `/setup`)
 - In-app chat: http://localhost:5173/chat. It has a WhatsApp-inspired layout, needs no number, and supports typed chat in mock mode. With providers enabled, hold the mic button to record a voice message; replies can be read aloud with Sarvam or the browser voice.
