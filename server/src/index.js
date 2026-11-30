@@ -12,7 +12,11 @@ import { mediaRouter } from './media/images.js';
 import { store } from './state/store.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-store.persistNotes(path.resolve(here, '../data/shop-notes.json'));
+const dataDir = config.dataDir
+  ? (path.isAbsolute(config.dataDir) ? config.dataDir : path.resolve(here, '..', config.dataDir))
+  : path.resolve(here, '../data');
+store.persistState(path.join(dataDir, 'state.json'));
+store.persistNotes(path.join(dataDir, 'shop-notes.json'));
 
 const app = express();
 app.use(cors());

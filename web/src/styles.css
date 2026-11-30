@@ -310,3 +310,56 @@ table { width: 100%; border-collapse: collapse; } th { text-align: left; font-si
   .owner-main .owner-head > div:first-child > .muted { grid-column:auto; }
   .owner-main .owner-tools { justify-content:flex-start; }
 }
+
+/* Single-deployment POC entry and customer directory. */
+.entry-page,.directory-page,.access-page { min-height:100vh; background:#f4f1ea; color:#202a33; }
+.entry-page { max-width:1120px; margin:0 auto; padding:38px 28px; }
+.entry-brand { display:inline-flex; align-items:center; gap:12px; color:#1f2933; font-size:22px; font-weight:800; text-decoration:none; letter-spacing:-.04em; }
+.entry-brand > span:last-child > span { color:#075e54; }
+.entry-mark { display:grid; place-items:center; width:44px; height:44px; border-radius:14px; color:#fff; background:#075e54; font-size:23px; }
+.entry-hero { max-width:690px; margin:105px 0 34px; }
+.entry-kicker,.directory-card > div > small,.access-card > small:first-of-type { color:#60756f; font-size:12px; font-weight:750; letter-spacing:.12em; text-transform:uppercase; }
+.entry-hero h1 { margin:14px 0; font-size:clamp(34px,6vw,58px); line-height:1.06; letter-spacing:-.055em; }
+.entry-hero p,.directory-heading p { color:#63737b; font-size:17px; }
+.entry-choices { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; }
+.entry-choice { display:flex; align-items:center; gap:15px; min-height:132px; padding:22px; border:1px solid #d8e1dc; border-radius:18px; background:#fff; color:#202a33; text-decoration:none; box-shadow:0 10px 28px #15352b0c; transition:transform .16s ease,border-color .16s ease,box-shadow .16s ease; }
+.entry-choice:hover { transform:translateY(-2px); border-color:#91b9aa; box-shadow:0 14px 34px #15352b15; }
+.entry-choice-icon { display:grid; place-items:center; flex:none; width:46px; height:46px; border-radius:14px; color:#075e54; background:#e5f3ee; font-size:21px; }
+.entry-choice-copy { display:grid; gap:5px; }
+.entry-choice-copy b { font-size:18px; }
+.entry-choice-copy small { color:#64747c; line-height:1.45; }
+.entry-arrow { margin-left:auto; color:#075e54; font-size:22px; }
+.entry-foot { margin-top:48px; color:#75827f; font-size:13px; }
+.directory-page { max-width:900px; margin:0 auto; padding:32px 24px; }
+.directory-heading { margin:56px 0 22px; }
+.directory-heading > a,.access-back { color:#075e54; font-size:14px; font-weight:650; text-decoration:none; }
+.directory-heading > small { display:block; margin-top:26px; color:#60756f; font-size:12px; font-weight:750; letter-spacing:.12em; text-transform:uppercase; }
+.directory-heading h1 { margin:8px 0; font-size:36px; letter-spacing:-.04em; }
+.directory-card { display:flex; justify-content:space-between; align-items:center; gap:20px; padding:22px; border:1px solid #d8e1dc; border-radius:16px; background:#fff; box-shadow:0 10px 28px #15352b0c; }
+.directory-card h2 { margin:7px 0 4px; font-size:21px; }
+.directory-card p { margin:0; color:#64747c; }
+.directory-actions { display:flex; flex-wrap:wrap; gap:9px; }
+.directory-actions a { display:inline-flex; justify-content:center; align-items:center; min-height:40px; padding:8px 13px; border:1px solid #d8e1dc; border-radius:9px; color:#075e54; font-weight:650; text-decoration:none; white-space:nowrap; }
+.directory-actions .directory-primary { border-color:#075e54; background:#075e54; color:#fff; }
+.directory-note { display:block; margin-top:18px; color:#74817f; }
+.access-page { display:grid; align-content:start; justify-items:center; gap:64px; padding:32px 20px; }
+.access-page > .entry-brand { justify-self:start; margin-left:max(0px,calc((100vw - 900px)/2)); }
+.access-card { display:grid; gap:14px; width:min(100%,430px); padding:26px; border:1px solid #d8e1dc; border-radius:18px; background:#fff; box-shadow:0 16px 44px #15352b12; }
+.access-card h1 { margin:-8px 0 0; font-size:29px; letter-spacing:-.04em; }
+.access-card p { margin:-6px 0 4px; color:#64747c; }
+.access-card label { display:grid; gap:6px; font-size:14px; font-weight:650; }
+.access-card input { width:100%; min-height:43px; border-color:#d8e1dc; }
+.access-card button.primary { min-height:44px; background:#075e54; border-color:#075e54; }
+.access-disclaimer { margin-top:2px; color:#74817f; text-align:center; }
+@media (max-width:640px) {
+  .entry-page { padding:25px 18px; }
+  .entry-hero { margin-top:70px; }
+  .entry-choices { grid-template-columns:1fr; }
+  .entry-choice { min-height:112px; padding:17px; }
+  .directory-page { padding:24px 16px; }
+  .directory-card { align-items:flex-start; flex-direction:column; }
+  .directory-actions { width:100%; }
+  .directory-actions a { flex:1; }
+  .access-page { gap:44px; }
+  .access-page > .entry-brand { margin-left:0; }
+}

@@ -35,6 +35,15 @@ function snapshot() {
 
 api.get('/health', (_req, res) => res.json({ ok: true, providers: providerStatus() }));
 api.get('/state', (_req, res) => res.json(snapshot()));
+api.get('/demo/shops', (_req, res) => res.json([{ ...store.shop }]));
+api.post('/demo/owner-login', (req, res) => {
+  const name = String(req.body?.name || '').trim();
+  const password = String(req.body?.password || '');
+  if (name.toLocaleLowerCase() !== config.demoOwnerName.toLocaleLowerCase() || password !== config.demoOwnerPassword) {
+    return res.status(401).json({ error: 'Business name or password did not match.' });
+  }
+  res.json({ ok: true, shopId: store.shop.id });
+});
 
 // Owner-only dashboard talk-back. Kept separate so the chat and call demos are unaffected.
 api.post('/owner/speak', async (req, res) => {

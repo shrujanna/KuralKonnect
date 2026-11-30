@@ -4,6 +4,9 @@ const num = (v, d) => (v !== undefined && v !== '' && !Number.isNaN(Number(v)) ?
 
 export const config = {
   port: num(env.PORT, 3001),
+  dataDir: env.DATA_DIR || '',
+  demoOwnerName: env.DEMO_OWNER_NAME || 'Sharma Furniture',
+  demoOwnerPassword: env.DEMO_OWNER_PASSWORD || 'sharma-demo',
   mock: env.MOCK_PROVIDERS === '1',
   llmPrimary: env.LLM_PRIMARY || 'gemini',
   keys: {

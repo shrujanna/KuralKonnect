@@ -1,4 +1,6 @@
 import { EventEmitter } from 'node:events';
+import fs from 'node:fs';
+import path from 'node:path';
 import { config } from '../config.js';
 import { splitNotes, topicsOf, readNotes, writeNotes } from './shopNotes.js';
 import { PRODUCTS, LOCALITIES, SHOP, buildSlots, buildDemandHistory } from './seed.js';
@@ -10,11 +12,13 @@ export const nextId = (p) => `${p}-${++counter}`;
 export class Store extends EventEmitter {
   constructor() {
     super();
+    this.stateFile = null;
+    this.notesFile = null;
     this.reset();
   }
 
   reset() {
-    this.shop = { ...SHOP };
+    this.shop = { ...SHOP, name: config.demoOwnerName || SHOP.name };
     this.products = PRODUCTS.map((p) => ({ ...p, synonyms: [...p.synonyms] }));
     this.slots = buildSlots();
     this.localities = LOCALITIES.map((l) => ({ ...l }));
@@ -29,7 +33,45 @@ export class Store extends EventEmitter {
   }
 
   product(id) { return this.products.find((p) => p.id === id); }
-  emitEvent(type, payload) { this.emit('event', { type, payload }); }
+  emitEvent(type, payload) { this.saveState(); this.emit('event', { type, payload }); }
+
+  persistState(file) {
+    this.stateFile = file;
+    try {
+      if (!fs.existsSync(file)) return this.saveState();
+      const saved = JSON.parse(fs.readFileSync(file, 'utf8'));
+      if (saved.shop) this.shop = saved.shop;
+      if (Array.isArray(saved.products)) this.products = saved.products;
+      if (Array.isArray(saved.slots)) this.slots = saved.slots;
+      if (Array.isArray(saved.localities)) this.localities = saved.localities;
+      if (saved.settings) this.settings = { ...this.settings, ...saved.settings };
+      if (Array.isArray(saved.calls)) this.calls = new Map(saved.calls);
+      if (Array.isArray(saved.orders)) this.orders = saved.orders;
+      if (Array.isArray(saved.needsYou)) this.needsYou = saved.needsYou;
+      if (Array.isArray(saved.messages)) this.messages = saved.messages;
+      if (Array.isArray(saved.demand)) this.demand = saved.demand;
+      if (Array.isArray(saved.pendingChanges)) this.pendingChanges = new Map(saved.pendingChanges);
+      if (Number.isInteger(saved.counter)) counter = Math.max(counter, saved.counter);
+    } catch (e) {
+      console.warn('[store] Could not load saved demo data; starting with seed data:', e.message);
+      this.saveState();
+    }
+  }
+
+  saveState() {
+    if (!this.stateFile) return;
+    const data = {
+      shop: this.shop, products: this.products, slots: this.slots, localities: this.localities,
+      settings: this.settings, calls: [...this.calls], orders: this.orders, needsYou: this.needsYou,
+      messages: this.messages, demand: this.demand, pendingChanges: [...this.pendingChanges], counter,
+    };
+    try {
+      fs.mkdirSync(path.dirname(this.stateFile), { recursive: true });
+      const temp = `${this.stateFile}.tmp`;
+      fs.writeFileSync(temp, JSON.stringify(data));
+      fs.renameSync(temp, this.stateFile);
+    } catch (e) { console.warn('[store] Could not persist demo data:', e.message); }
+  }
 
   addCall(call) { this.calls.set(call.id, call); this.emitEvent('call.updated', call); }
   touchCall(call) { this.emitEvent('call.updated', call); }

@@ -14,6 +14,22 @@ npm run voice-demo        # configured providers; server :3001, web :5173, media
 
 `npm run voice-demo` forces real-provider mode (`MOCK_PROVIDERS=0`) while keeping calls simulated and number-free. Restart it after changing `.env`. For a fully simulated demo, run `npm run demo`; it forces mock providers even if `.env` contains real keys. `npm run dev` also starts the server and web app in parallel and uses the mode configured in `.env`.
 
+### One-command Docker POC
+
+```bash
+docker compose up --build
+```
+
+Open http://localhost:3000. The root page links to the owner dashboard and customer demo. Docker runs in mock-provider mode, so it starts without `.env` or third-party API keys. The default demo owner credentials are **Sharma Furniture** / **sharma-demo**. Set `DEMO_OWNER_NAME` and `DEMO_OWNER_PASSWORD` in the shell or Compose `.env` file to change them.
+
+#### What works without API keys?
+
+The Docker demo is a self-contained POC, not a live AI or messaging service. It starts with sample shop and inventory data, and uses local rule-based intent handling and response templates. Visitors can type customer questions, explore the simulated chat or call flows, make demo bookings, and see shared changes in the owner dashboard. Data is saved in the Docker volume.
+
+Provider-backed features need their corresponding server-side keys. Without them, customer voice recording/transcription is unavailable (use typed input); real WhatsApp and phone calls are not sent; flexible AI interpretation and automatic translation are unavailable. Replies may still be read aloud using the visitor's browser speech voice, if their browser supports it. Add the relevant keys to a local `.env` to enable those integrations; the deployed key-free demo does not need or receive them.
+
+Owner edits, bookings, conversations, settings, and shop details are saved to the `kuralkonnect-data` Docker volume and survive container restarts. `docker compose down` keeps that volume. `docker compose down -v` removes it and resets the demo data. The POC login is only a simple demo gate; it is not production authentication.
+
 ### Voice setup
 
 - `SARVAM_API_KEY` enables speech recognition and Sarvam voice for the chat and call demos.
@@ -22,7 +38,8 @@ npm run voice-demo        # configured providers; server :3001, web :5173, media
 - Owner talk-back tries ElevenLabs first and falls back to the browser voice if ElevenLabs audio is unavailable. Chat and call audio continue using Sarvam, then the browser voice as fallback.
 - Keep API keys in the server-side root `.env`; do not put them in web code. If you use a restricted ElevenLabs key, allow text-to-speech access.
 
-- Owner dashboard: http://localhost:5173/owner (setup at `/setup`)
+- Owner dashboard: http://localhost:5173/owner (setup at `/setup`; demo access is Sharma Furniture / sharma-demo unless overridden)
+- Customer shop directory: http://localhost:5173/customer
 - In-app chat: http://localhost:5173/chat. It has a WhatsApp-inspired layout, needs no number, and supports typed chat in mock mode. With providers enabled, hold the mic button to record a voice message; replies can be read aloud with Sarvam or the browser voice.
 - Simulated browser call: http://localhost:5173/caller. It uses your browser's mic and speakers and needs no phone number. Mock mode uses typing; voice transcription needs a Sarvam key.
 - The owner can answer an active in-app chat or simulated call from **Questions**. These number-free in-app flows do not send messages to a phone.
